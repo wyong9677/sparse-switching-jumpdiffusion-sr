@@ -1,0 +1,1550 @@
+%%%%%%%%%%%%%%%%%%%%%%% file main.tex %%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[sn-mathphys-num]{sn-jnl}
+
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage[title]{appendix}
+\usepackage{enumitem}
+
+\usepackage[linesnumbered,ruled,vlined]{algorithm2e}
+
+\usepackage{xurl}
+\usepackage{hyperref}
+
+\theoremstyle{thmstyleone}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{assumption}[theorem]{Assumption}
+
+\theoremstyle{thmstyletwo}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{thmstylethree}
+\newtheorem{definition}[theorem]{Definition}
+
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator*{\argmax}{arg\,max}
+
+\raggedbottom
+
+\begin{document}
+	
+	%%-----------------------------
+\title{State-Constrained Sparse Control for Control-Dependent Jump--Diffusions: Relaxed HJB--PIDE Theory, Ergodic Extensions, and Monotone IMEX/BSDE Solvers}
+
+\author[1]{\fnm{Yong} \sur{Wang}}
+\author[2]{\fnm{Qiurui} \sur{Liu}}
+\author[1]{\fnm{Lingyue} \sur{Li}}
+\author*[3,1]{\fnm{Xiao} \sur{Ma}}\email{max159159@163.com}
+\author*[4]{\fnm{Zhu} \sur{Luo}}\email{zhuluo1999@gmail.com}
+
+\affil[1]{\orgdiv{School of Arts and Sciences}, \orgname{Guangzhou Maritime University}, \orgaddress{\city{Guangzhou}, \country{China}}}
+\affil[2]{\orgdiv{School of International Exchange}, \orgname{Guangzhou Maritime University}, \orgaddress{\city{Guangzhou}, \country{China}}}
+\affil[3]{\orgdiv{School of Civil and Transportation Engineering}, \orgname{Guangdong University of Technology}, \orgaddress{\city{Guangzhou}, \country{China}}}
+\affil[4]{\orgname{Guangdong Communication Polytechnic}, \orgaddress{\city{Guangzhou}, \country{China}}}
+
+\date{}
+
+\abstract{
+	We study finite-horizon and ergodic sparse stochastic control for control-dependent jump--diffusions under hard state constraints and exit-with-cost boundaries. The simultaneous presence of discontinuous actuator-activation penalties, control-dependent diffusion, and nonlocal jump operators leads to state-constrained Hamilton--Jacobi--Bellman partial integro-differential equations (HJB--PIDEs) whose post-minimization Hamiltonians are generally nonsmooth and whose boundary behaviour cannot be handled by classical smooth verification arguments. We formulate a relaxed-viscosity framework based on semicontinuous Hamiltonian envelopes and establish comparison, uniqueness, and boundary-consistent well-posedness under verifiable continuity and nonlocal stability conditions for the local and jump operators. We further derive an ergodic extension under Lyapunov-type recurrence assumptions and introduce a BSDE/FBSDE interface that supports higher-dimensional computation without altering the underlying control model. On the numerical side, we develop a monotone IMEX semi--Lagrangian discretisation with positive quadrature for the jump term and prove stability, consistency, and convergence to the relaxed HJB--PIDE solution. Under additional structural assumptions we also identify a restricted class in which a calibrated $\ell_1$ relaxation recovers $\ell_0$-optimal sparse selectors, but this recovery mechanism is treated as a subordinate structural phenomenon rather than the organising principle of the framework. Experiments on state-constrained robotic and energy benchmarks with jump perturbations demonstrate robust sparsity, accurate boundary handling, and competitive finite-horizon and ergodic performance.
+}
+
+\vspace{-0.5em}
+
+\keywords{Sparse stochastic control; control-dependent jump--diffusions; state constraints; relaxed viscosity solutions; nonlocal HJB--PIDE; ergodic control; IMEX semi--Lagrangian schemes; BSDE/FBSDE methods}
+
+\maketitle
+
+\section{Introduction}
+\label{sec:intro}
+
+Sparse control policies reduce actuator usage, energy consumption, wear, and communication load in cyber--physical systems. In deterministic optimal control, sparsity-inducing formulations are already well developed: maximum hands-off control~\cite{nagahara2013maximum} and $\ell_1$-regularised designs~\cite{fardad2011sparsity,lin2013design} often produce bang--off--bang inputs with provable structure and moderate performance degradation. The stochastic setting is substantially more delicate, especially when actuation influences not only the drift but also the propagation of uncertainty and the jump response of the state process.
+
+Many applications in robotics, power systems, and finance are naturally described by control-dependent jump--diffusions~\cite{oksendal2007applied}. In such models, sparse actuation leads to nonlocal Hamilton--Jacobi--Bellman partial integro-differential equations (HJB--PIDEs) with three coupled sources of difficulty: discontinuous $\ell_0$ activation penalties, control dependence in diffusion and jump amplitudes, and explicit state constraints in either viability or exit-with-cost form. These features jointly obstruct classical smooth verification arguments. They also complicate numerical approximation, because nonlocality, boundary consistency, and monotonicity must be controlled simultaneously if one aims to preserve the relaxed value-theoretic structure of the problem.
+
+The relevant gap is therefore broader than the usual question of whether an $\ell_1$ surrogate reproduces an $\ell_0$ design. Existing viscosity and BSDE approaches for jump--diffusions address nonlocal stochastic control at a general level~\cite{royer2006backward}, while deep BSDE solvers~\cite{han2018deep} offer scalable approximations in high dimensions. However, these methods are typically developed for smooth or convex objectives and do not directly encode sparse selector geometry, hard state constraints, or boundary-consistent nonlocal approximation. Conversely, most sparse-control results are deterministic~\cite{nagahara2013maximum,fardad2011sparsity,lin2013design}, and recent control-dependent stochastic formulations often stop short of a unified treatment of state constraints, ergodic limits, and monotone nonlocal numerics~\cite{bartsch2025adjoint}. What is missing is a framework in which sparse stochastic control with control-dependent jumps is formulated, analysed, and approximated in a way that remains coherent across finite-horizon, constrained, and ergodic regimes.
+
+This paper develops such a framework. Its organising object is not exact recovery in isolation, but a boundary-consistent and nonlocal sparse-control theory for control-dependent jump--diffusions. The resulting contribution is fourfold. First, we formulate finite-horizon and ergodic sparse control problems under hard and exit-with-cost state constraints for jump--diffusions in which the control enters the drift, diffusion, and jump amplitude. Second, we derive a relaxed-viscosity theory for the associated HJB--PIDE, including comparison, uniqueness, and boundary-consistent well-posedness in a polynomial-growth class. Third, we design a monotone IMEX semi--Lagrangian scheme with positive quadrature for the jump operator and connect the resulting computational layer to sparse-grid, tensor-compressed, and BSDE/FBSDE-based solvers for higher-dimensional regimes. Fourth, under additional structure assumptions, we also obtain bang--off--bang selector characterisations and a restricted $\ell_0$--$\ell_1$ recovery result, together with mechanisms explaining when such recovery may fail once control-dependent diffusion or jumps destabilise the post-minimisation ordering.
+
+The numerical study is designed to reflect this broader scope. On state-constrained robotic and energy benchmarks with jump perturbations, the proposed framework achieves pronounced actuator sparsity, accurate boundary handling, and stable performance under both finite-horizon and ergodic objectives. Heavy-tailed tempered-jump experiments further illustrate regimes in which strict uniform recovery guarantees are unavailable even though robust sparse control remains computationally and statistically effective.
+
+The remainder of the paper is organised as follows. Section~\ref{sec:problem} formulates the control model, sparse objectives, state constraints, ergodic criterion, and standing assumptions. Section~\ref{sec:theory} develops the relaxed HJB--PIDE theory, the boundary and ergodic analysis, and the structure-dependent sparse-selector results. Section~\ref{sec:numerics} presents the monotone IMEX discretisation, convergence analysis, and scalable computational interfaces. Section~\ref{sec:experiments} reports the numerical experiments.
+
+\section{Problem Formulation}\label{sec:problem}
+
+We consider sparse stochastic control for jump--diffusion systems in which the control may enter simultaneously in the drift, diffusion, and jump amplitudes. The formulation covers finite-horizon and ergodic objectives, compact control constraints, and explicit state constraints. It is designed so that the same control model can be analysed through three compatible layers: relaxed HJB--PIDE theory, BSDE/FBSDE representations for higher-dimensional computation, and monotone numerical discretisation. This section introduces the controlled dynamics, sparse objectives, admissible controls, and standing assumptions used throughout the paper.
+
+\subsection{Controlled jump--diffusion dynamics}\label{sec:system}
+
+Let $(\Omega,\mathcal{F},\{\mathcal{F}_t\}_{t\ge0},\mathbb{P})$ support a $q$-dimensional Brownian motion $W$ and a Poisson random measure $N(\mathrm dz,\mathrm dt)$ on $Z\subset\mathbb R^{r}\setminus\{0\}$ with L\'evy measure $\nu(\mathrm dz)$. Write $\widetilde N:=N-\nu\otimes\mathrm dt$. The controlled state $x(t)\in\mathbb R^d$ evolves according to
+\begin{equation}\label{eq:sde}
+	\mathrm dx(t)
+	= b(t,x(t),u(t))\,\mathrm dt
+	+ \sigma(t,x(t),u(t))\,\mathrm dW(t)
+	+ \int_{Z}\kappa\!\bigl(t,x(t^-),u(t),z\bigr)\,\widetilde N(\mathrm dz,\mathrm dt),
+\end{equation}
+with initial condition $x(0)=x_0$ and control $u(t)\in\mathcal U\subset\mathbb R^m$.
+
+For $\varphi\in C_b^2(\mathbb R^d)$, the controlled generator is
+\[
+\begin{aligned}
+	(\mathcal L^u \varphi)(t,x)
+	&:= b(t,x,u)\!\cdot\!\nabla \varphi(x)
+	+ \tfrac12 \mathrm{tr}\!\big[\sigma\sigma^\top(t,x,u)\, D^2\varphi(x)\big] \\
+	&\quad + \int_{Z}\!\Big(\varphi(x+\kappa(t,x,u,z)) - \varphi(x)
+	- \mathbf 1_{\{\|z\|<1\}}\,\nabla \varphi(x)\!\cdot\!\kappa(t,x,u,z)\Big)\,\nu(\mathrm dz).
+\end{aligned}
+\]
+The presence of the jump operator makes the associated dynamic programming equation nonlocal. Because the control may affect both $\sigma$ and $\kappa$, post-minimisation regularity is generally weaker than in diffusion-only or control-independent settings, which motivates the relaxed-viscosity formulation developed later.
+
+\subsection{Sparse objectives, state constraints, and ergodic criterion}\label{sec:objectives}
+
+We promote actuator sparsity through an $\ell_0$ activation penalty together with a calibrated $\ell_1$ relaxation. Define
+\[
+\|u(t)\|_0 := \sum_{i=1}^m \mathbf 1_{\{u_i(t)\neq 0\}},
+\qquad
+\|u(t)\|_{1,w} := \sum_{i=1}^m w_i\,|u_i(t)|,
+\]
+where the weights $w_i$ are fixed and known. To maintain scale consistency across heterogeneous actuator bounds, we adopt the channel-normalised choice
+\begin{equation}\label{eq:l1-weights}
+	w_i := \frac{1}{u_{\max}^i},
+	\qquad \text{with }\ \mathcal U=\prod_{i=1}^m[-u_{\max}^i,u_{\max}^i].
+\end{equation}
+With this normalisation, each saturated one-channel action contributes the same unit penalty under the weighted $\ell_1$ proxy, so the thresholding analysis compares $\lambda$ directly to Hamiltonian endpoint gaps.
+
+For a finite horizon $[0,T]$, the $\ell_0$ and $\ell_1$ objectives are
+\begin{align}
+	J_{0,T}^{\lambda_0}(u)
+	&:= \mathbb{E}\!\left[ \int_0^T \Big(h(t,x(t)) + \lambda_0\|u(t)\|_0\Big)\,\mathrm{d}t + g(x(T)) \right],
+	\qquad \lambda_0>0, \label{eq:l0-cost}\\
+	J_{1,T}^\lambda(u)
+	&:= \mathbb{E}\!\left[ \int_0^T \Big(h(t,x(t)) + \lambda\|u(t)\|_{1,w}\Big)\,\mathrm{d}t + g(x(T)) \right],
+	\qquad \lambda>0. \label{eq:l1-cost}
+\end{align}
+The corresponding value functions are
+\[
+V_{0,T}^{\lambda_0}(t,x) := \inf_{u\in\mathcal A_{T-t}} J_{0,T-t}^{\lambda_0}(u \mid x(t){=}x),
+\qquad
+V_{1,T}^\lambda(t,x) := \inf_{u\in\mathcal A_{T-t}} J_{1,T-t}^\lambda(u \mid x(t){=}x).
+\]
+
+State constraints enter in two forms. Let $\mathcal X\subset\mathbb R^d$ be a closed domain. In the hard-constrained formulation, admissible trajectories are required to remain in $\mathcal X$ in the state-constraint viscosity sense. In the exit-with-cost formulation, the value is prescribed on $\partial\mathcal X$ and the process is terminated upon exit. These two boundary regimes lead to distinct HJB--PIDE boundary conditions, which will be treated explicitly in Section~\ref{sec:theory}.
+
+For stationary Markov controls $u(t)=\mu(x(t))$, we also consider the ergodic average-cost criterion
+\begin{equation}\label{eq:ergodic-cost}
+	J_{\mathrm{erg}}^\lambda(\mu) :=
+	\limsup_{T\to\infty}\frac{1}{T}
+	\mathbb{E}\!\int_0^T \Big(h(x(t))+\lambda\|\mu(x(t))\|_{1,w}\Big)\,\mathrm dt,
+\end{equation}
+with ergodic value
+\[
+\varrho^\lambda := \inf_{\mu\in\mathcal A_{\mathrm{erg}}} J_{\mathrm{erg}}^\lambda(\mu).
+\]
+An ergodic $\ell_0$ objective is defined analogously by replacing $\|\mu(x)\|_{1,w}$ with $\|\mu(x)\|_0$. The ergodic regime is not a formal appendage to the finite-horizon problem; it will be analysed as a genuine long-run sparse-control limit under additional recurrence conditions.
+
+\subsection{Admissible controls and analytical layers}\label{sec:controls}
+
+For a finite horizon $[0,T]$, admissible controls are
+\[
+\mathcal A_T := \Bigl\{ u : [0,T]\times\Omega\to\mathcal U ~\Big|~
+u \text{ is progressively measurable},\ 
+\mathbb E\!\int_0^T \|u(t)\|^2\,\mathrm dt < \infty \Bigr\},
+\]
+where $\mathcal U$ is compact, convex, and $0\in\mathcal U$; see Assumption~\ref{ass:U}. In the ergodic setting, we restrict to stationary Markov controls $u(t)=\mu(x(t))$ in a class $\mathcal A_{\mathrm{erg}}$ such that the controlled process admits an invariant probability measure; see Assumption~\ref{ass:ergodicity}. Additional Lyapunov conditions are invoked only when ergodic HJB analysis is required.
+
+The control model introduced above is used by three complementary analysis layers. The first is the relaxed HJB--PIDE layer, which handles nonlocality, control-dependent diffusion, and boundary conditions. The second is a BSDE/FBSDE layer, introduced for higher-dimensional computation under the same underlying control problem. The third is a monotone IMEX semi--Lagrangian layer, which provides convergent numerical approximation of the relaxed value function. These layers are designed to be compatible, but they play different logical roles: the HJB--PIDE theory is primary, while the BSDE/FBSDE and numerical constructions are derived computational interfaces.
+
+\subsection{Standing assumptions}\label{sec:assumptions}
+
+We use a compact assumption system that separates baseline well-posedness from the additional hypotheses required for constraints, ergodicity, comparison, and structure-dependent sparse recovery. Assumptions~\ref{ass:U}--\ref{ass:levy} govern the control model itself. Assumptions~\ref{ass:constraint}--\ref{ass:ergodicity} are activated only when state constraints or ergodic limits are studied. Assumptions~\ref{ass:comparison}--\ref{ass:sparsity-interface} serve as interfaces for the later comparison and sparse-selector results.
+
+\begin{assumption}[Control set and admissibility]\label{ass:U}
+	$\mathcal U\subset\mathbb R^m$ is compact, convex, and contains the origin. Finite-horizon controls belong to $\mathcal A_T$ as defined above.
+\end{assumption}
+
+\begin{assumption}[Running and terminal costs]\label{ass:cost}
+	The functions $h$ and $g$ are nonnegative, measurable, Lipschitz in the state variable, and of polynomial growth. More precisely, there exist constants $L_h>0$, $C>0$, and $q\ge 0$ such that
+	\[
+	|h(t,x)-h(t,y)|\le L_h\|x-y\|,\qquad h(t,x)\le C(1+\|x\|^q),
+	\]
+	and the same type of estimate holds for $g$.
+\end{assumption}
+
+\begin{assumption}[Jump--diffusion coefficients]\label{ass:dynamics}
+	There exist constants $L,K>0$ such that for all admissible $t,x,y,u,v,z$,
+	\[
+	\begin{aligned}
+		&\|b(t,x,u)-b(t,y,v)\|
+		+\|\sigma(t,x,u)-\sigma(t,y,v)\|
+		+\|\kappa(t,x,u,z)-\kappa(t,y,v,z)\|
+		\le L\bigl(\|x-y\|+\|u-v\|\bigr),\\
+		&\|b(t,x,u)\|+\|\sigma(t,x,u)\|
+		\le K\bigl(1+\|x\|+\|u\|\bigr),\\
+		&\int_{Z}\!\|\kappa(t,x,u,z)\|^2\,\nu(\mathrm dz)
+		\le K^2\bigl(1+\|x\|^2+\|u\|^2\bigr).
+	\end{aligned}
+	\]
+\end{assumption}
+
+\begin{assumption}[L\'evy measure]\label{ass:levy}
+	The L\'evy measure satisfies
+	\[
+	\int_Z (1\wedge\|z\|^2)\,\nu(\mathrm dz)<\infty.
+	\]
+	When large-jump tail control is needed for specific estimates, we additionally assume the exponential moment condition
+	\[
+	\int_{\|z\|>1}\exp(\eta\|z\|)\,\nu(\mathrm dz)<\infty
+	\]
+	for some $\eta>0$.
+\end{assumption}
+
+\begin{assumption}[State-constraint geometry]\label{ass:constraint}
+	When hard state constraints are imposed, let
+	\[
+	\mathcal X=\bigcap_{j=1}^J\{x:\phi_j(x)\le0\}
+	\]
+	with smooth defining functions $\phi_j$. For viability-based sufficient conditions one may impose inward-pointing drift conditions and jump-invariance at the boundary. Otherwise, state constraints are interpreted in the relaxed viscosity sense developed in Section~\ref{sec:theory}.
+\end{assumption}
+
+\begin{assumption}[Ergodicity]\label{ass:ergodicity}
+	For each stationary Markov control $\mu\in\mathcal A_{\mathrm{erg}}$, the controlled process admits an invariant probability measure $\pi^\mu$ and finite steady moments. A sufficient Lyapunov drift condition will be stated later when the ergodic HJB--PIDE is analysed.
+\end{assumption}
+
+\begin{assumption}[Comparison interface]\label{ass:comparison}
+	Assume \ref{ass:U}--\ref{ass:levy}. In addition, the Hamiltonian associated with \eqref{eq:sde} and \eqref{eq:l1-cost} is assumed to be proper, degenerate elliptic, and compatible with the modulus and nonlocal stability estimates required for viscosity comparison on the relevant domains, including bounded Dirichlet boundaries and state-constrained boundaries. Concrete sufficient conditions, including structural restrictions on the control dependence of $(b,\sigma,\kappa)$, are stated in Section~\ref{sec:theory}.
+\end{assumption}
+
+\begin{assumption}[Structure-dependent sparse recovery interface]\label{ass:sparsity-interface}
+	When deriving bang--off--bang selector geometry or auxiliary $\ell_0$--$\ell_1$ recovery statements, we impose additional structural hypotheses such as endpoint-minimiser conditions, ordering or monotonicity properties of $u\mapsto\mathcal L^u$, and anti-concentration conditions for threshold calibration. These assumptions are introduced only at the point where such results are needed and are not part of the baseline nonlocal well-posedness theory.
+\end{assumption}
+
+Assumptions~\ref{ass:U}--\ref{ass:levy} are standard for well-posedness of \eqref{eq:sde} and provide the moment and regularity estimates needed by both viscosity and BSDE arguments. The remaining assumptions should be read as theorem-specific activation conditions rather than as standing requirements for every result in the paper.
+
+\subsection{BSDE/FBSDE interface for higher-dimensional computation}\label{sec:bsde-interface}
+
+For higher-dimensional implementations, we also use BSDE/FBSDE representations as computational interfaces to the same control problem. This layer does not replace the HJB--PIDE formulation; rather, it provides a scalable route for approximation once the value-theoretic object has been identified. Given a control $u\in\mathcal A_T$, let $x(\cdot)$ solve \eqref{eq:sde} and define $(Y,Z,K)$ by
+\begin{equation}\label{eq:bsde}
+	\begin{aligned}
+		Y_t &= g\bigl(x(T)\bigr)
+		+ \int_t^T f\bigl(s,x(s),u(s),Y_s,Z_s,K_s\bigr)\,\mathrm ds
+		- \int_t^T Z_s\,\mathrm dW_s
+		- \int_t^T\!\!\int_Z K_s(z)\,\widetilde N(\mathrm dz,\mathrm ds).
+	\end{aligned}
+\end{equation}
+Under standard Lipschitz and integrability conditions on the driver $f$, \eqref{eq:bsde} is well posed. In Section~\ref{sec:numerics} we specialise $f$ so that the BSDE layer is consistent with the running cost in \eqref{eq:l1-cost}. Under the comparison and integrability conditions established later, the process $Y_t$ coincides with the relaxed value process $V_{1,T}^\lambda(t,x(t))$ for the $\ell_1$-regularised problem. In higher-dimensional settings, this representation will be coupled with jump-augmented FBSDE solvers and sparse-selector projections, while the core theoretical object remains the nonlocal HJB--PIDE.
+
+
+\section{Theoretical Analysis}
+\label{sec:theory}
+
+This section develops the relaxed value theory for the sparse control problems introduced in Section~\ref{sec:problem}. 
+The main theoretical objects in this section are the nonlocal Hamilton--Jacobi--Bellman partial integro-differential equation (HJB--PIDE), the boundary-consistent relaxed viscosity formulation for state-constrained domains, the ergodic extension under recurrence conditions, and the BSDE/FBSDE interface used later for higher-dimensional computation. 
+Structure-dependent sparse-selector results, including auxiliary $\ell_0$--$\ell_1$ recovery statements, are developed only after the nonlocal value-theoretic backbone has been established.
+
+Throughout, we use Assumptions~\ref{ass:U}--\ref{ass:levy} and \ref{ass:cost} as the baseline modelling conditions. 
+When invoking viscosity comparison or uniqueness for the nonlocal HJB--PIDE, we additionally use Assumption~\ref{ass:comparison} together with the explicit operator-level regularity conditions stated below in Assumption~\ref{ass:hjb-regularity}. 
+The later sparse-selector and recovery results depend on additional structural assumptions and should be interpreted as theorem-specific consequences rather than as organising principles of the present section.
+
+\subsection{Finite-horizon relaxed HJB--PIDE and nonlocal viscosity formulation}
+\label{subsec:hjb}
+
+We begin with the finite-horizon $\ell_1$-regularised value function
+\begin{equation}\label{eq:value_l1_fh}
+	V^{\lambda}(t,x)
+	:= \inf_{u\in\mathcal A_{T-t}}
+	\mathbb{E}_{t,x}\Bigg[
+	\int_t^T \big(h(s,x(s)) + \lambda \|u(s)\|_{1,w}\big)\,\mathrm ds
+	+ g\!\big(x(T)\big)
+	\Bigg],
+\end{equation}
+where $x(\cdot)$ solves \eqref{eq:sde} and $\mathcal A_{T-t}$ is the admissible control class defined in Section~\ref{sec:controls}. 
+We retain the channel-normalised weighted penalty
+\[
+\|u\|_{1,w}:=\sum_{i=1}^m w_i|u_i|,
+\qquad
+w_i=\frac{1}{u_{\max}^i},
+\]
+so that each saturated one-channel action carries the same unit penalty contribution under the weighted $\ell_1$ proxy. 
+This normalisation is useful later for sparse-selector diagnostics, but it is not the primary driver of the nonlocal value theory developed here.
+
+Because $V^\lambda$ is generally not $C^2$, the jump integral must be written in a form compatible with viscosity testing. 
+Following the standard split-operator strategy for nonlocal equations, we introduce a small/large-jump decomposition at an analytical cutoff $\rho\in(0,1)$. 
+This cutoff is purely a viscosity-testing device and is unrelated to the numerical truncation radius used later in Section~\ref{sec:numerics}.
+
+\begin{definition}[Split nonlocal increment operator]\label{def:nonlocal_split}
+	Fix $\rho\in(0,1)$ and let $\phi\in C^2(\mathbb R^d)$. 
+	For a continuous function $V$ that is bounded on compact sets, or more generally of polynomial growth, define
+	\[
+	\mathcal I^{u,\rho}[V,\phi](t,x)
+	:= \int_{\{\|z\|<\rho\}}\!\!\Big(
+	\phi(x+\kappa(t,x,u,z))-\phi(x)-\nabla\phi(x)\!\cdot\!\kappa(t,x,u,z)
+	\Big)\nu(\mathrm dz)
+	\]
+	\[
+	\qquad
+	+\int_{\{\|z\|\ge\rho\}}\!\!\Big(
+	V(t,x+\kappa(t,x,u,z))-V(t,x)
+	-\mathbf 1_{\{\|z\|<1\}}\,\nabla\phi(x)\!\cdot\!\kappa(t,x,u,z)
+	\Big)\nu(\mathrm dz).
+	\]
+	Since $\rho\in(0,1)$, the region $\{\|z\|\ge\rho\}$ still contains the band $\rho\le \|z\|<1$, and the compensation term with $\mathbf 1_{\{\|z\|<1\}}$ is retained so that the convention matches the classical compensated generator. 
+	When $V\in C^2$, the quantity $\mathcal I^{u,\rho}[V,V]$ coincides with the classical nonlocal term in \eqref{eq:sde} up to the standard compensation convention, and the limit $\rho\downarrow 0$ recovers the full integral.
+\end{definition}
+
+For $(t,x,p,X,u)\in[0,T]\times\mathbb R^d\times\mathbb R^d\times\mathbb S^d\times\mathcal U$, define the local operator
+\[
+\mathcal L^{u}_{\mathrm{loc}}(t,x,p,X)
+:= \langle b(t,x,u),p\rangle
++ \tfrac12\operatorname{tr}\!\big[\sigma\sigma^\top(t,x,u)\,X\big].
+\]
+The split Hamiltonian is then
+\begin{equation}\label{eq:hamiltonian_fh}
+	H(t,x,p,X,u;\,V,\phi,\rho)
+	:= \mathcal L^{u}_{\mathrm{loc}}(t,x,p,X)
+	+ \mathcal I^{u,\rho}[V,\phi](t,x)
+	+ h(t,x) + \lambda\|u\|_{1,w},
+\end{equation}
+and we write
+\[
+\mathcal H^\rho(t,x,p,X;\,V,\phi):=\inf_{u\in\mathcal U}H(t,x,p,X,u;\,V,\phi,\rho).
+\]
+
+\begin{lemma}[Continuity of the split nonlocal term on test functions]\label{lem:Iu_continuity}
+	Assume Assumptions~\ref{ass:dynamics} and \ref{ass:levy}. 
+	Fix $\rho\in(0,1)$ and $\phi\in C_b^2(\mathbb R^d)$. 
+	Then the small-jump contribution
+	\[
+	(t,x,u)\mapsto \int_{\{\|z\|<\rho\}}\Big(\phi(x+\kappa)-\phi(x)-\nabla\phi(x)\cdot\kappa\Big)\nu(\mathrm dz)
+	\]
+	is continuous on compact subsets of $(t,x,u)$.
+	
+	If, in addition, $V$ is continuous and of polynomial growth in $x$ uniformly on compact time intervals, and $(t,x,u)\mapsto \kappa(t,x,u,z)$ is continuous for $\nu$-a.e.\ $z$, then
+	\[
+	(t,x,u)\mapsto \int_{\{\|z\|\ge\rho\}}\Big(V(t,x+\kappa)-V(t,x)\Big)\nu(\mathrm dz)
+	\]
+	is continuous on compact sets whenever the polynomial growth is $\nu$-integrable on $\{\|z\|\ge\rho\}$. 
+	This holds, for instance, under Assumption~\ref{ass:dynamics} together with $\nu(\{\|z\|\ge\rho\})<\infty$.
+\end{lemma}
+
+\begin{assumption}[Nonlocal HJB--PIDE regularity and boundary interface]\label{ass:hjb-regularity}
+	In addition to Assumptions~\ref{ass:U}--\ref{ass:levy} and \ref{ass:cost}, assume the following:
+	\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+		\item The coefficients $(b,\sigma,\kappa)$ are continuous in $(t,x,u)$, measurable in $z$, and satisfy Assumption~\ref{ass:dynamics}, so that \eqref{eq:sde} is well posed for all $u\in\mathcal A_T$ and the controlled Markov family admits the dynamic programming principle.
+		\item For each $\rho\in(0,1)$ and each $\phi\in C_b^2$, the split term $\mathcal I^{u,\rho}[V,\phi](t,x)$ is continuous on compact sets for bounded continuous $V$, for example under the conditions of Lemma~\ref{lem:Iu_continuity}.
+		\item The resulting operator is proper and degenerate elliptic in the viscosity sense, with monotonicity in the value variable carried by the large-jump increment and ellipticity carried by the local second-order term.
+		\item The split formulation is stable under half-relaxed limits and under the limit $\rho\downarrow0$, in the sense required for nonlocal viscosity comparison and passage from the split equation to the full compensated integral; cf.\ \cite{barles2008second,jakobsen2006maximum}.
+		\item For state-constrained domains, the nonlocal operator is compatible with the chosen boundary interpretation, either through prescribed Dirichlet data or through a state-constraint viscosity formulation that remains meaningful at $\partial\mathcal X$.
+	\end{enumerate}
+\end{assumption}
+
+\begin{proposition}[Dynamic programming and relaxed HJB--PIDE]\label{prop:hjb_pide}
+	Under Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, and \ref{ass:hjb-regularity}, the value function $V^\lambda$ in \eqref{eq:value_l1_fh} is a relaxed viscosity solution of the nonlocal HJB--PIDE
+	\begin{equation}\label{eq:hjb_pide_fh}
+		\begin{aligned}
+			-\partial_t V^\lambda(t,x)
+			= \inf_{u\in\mathcal U}\Big\{\,
+			& \big\langle b(t,x,u), \nabla_x V^\lambda(t,x) \big\rangle
+			+ \tfrac{1}{2}\,\operatorname{tr}\!\big[\sigma\sigma^{\top}(t,x,u)\, D_x^{2} V^\lambda(t,x)\big] \\
+			& {}+ \int_{Z}\!\Big(
+			V^\lambda\!\big(t, x+\kappa(t,x,u,z)\big) - V^\lambda(t,x)
+			- \mathbf{1}_{\{\|z\|<1\}}\, \nabla_x V^\lambda(t,x)^{\!\top}\kappa(t,x,u,z)
+			\Big)\,\nu(\mathrm dz) \\
+			& {}+ h(t,x) + \lambda \|u\|_{1,w}
+			\Big\},
+			\qquad
+			V^\lambda(T,x)=g(x).
+		\end{aligned}
+	\end{equation}
+	For state-constrained problems, \eqref{eq:hjb_pide_fh} is complemented either with Dirichlet boundary data on $\partial\mathcal X$ or with the corresponding state-constraint supersolution condition up to the boundary.
+	
+	\emph{Proof sketch.}
+	The dynamic programming principle follows from Assumption~\ref{ass:hjb-regularity}(1). 
+	The viscosity subsolution and supersolution inequalities are obtained by applying It\^o--L\'evy calculus to a smooth test function under the split operator of Definition~\ref{def:nonlocal_split}, first for fixed $\rho\in(0,1)$ and then by sending $\rho\downarrow0$. 
+	The passage to the full compensated operator uses Assumption~\ref{ass:hjb-regularity}(4) together with Assumption~\ref{ass:levy}. 
+	The boundary statement follows from the boundary compatibility built into Assumption~\ref{ass:hjb-regularity}(5).
+\end{proposition}
+
+\subsection{Boundary-consistent comparison, uniqueness, and ergodic extension}
+\label{subsec:boundary_ergodic}
+
+The nonlocal equation \eqref{eq:hjb_pide_fh} is only useful as a value-theoretic object if comparison and uniqueness remain valid in the presence of nonlocality, control dependence, and boundary constraints. 
+For the present paper, this issue is central: once state constraints and jump terms are admitted simultaneously, the boundary is no longer a peripheral technicality but an intrinsic part of the HJB--PIDE formulation.
+
+\begin{theorem}[Comparison and uniqueness in the constrained nonlocal setting]\label{thm:comparison_nonlocal}
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, \ref{ass:comparison}, and \ref{ass:hjb-regularity}. 
+	Then the finite-horizon nonlocal HJB--PIDE \eqref{eq:hjb_pide_fh} admits at most one relaxed viscosity solution in the polynomial-growth class compatible with the terminal data. 
+	The same uniqueness statement holds for bounded Dirichlet domains and for state-constrained domains, provided the boundary is interpreted according to the corresponding formulation described in Section~\ref{sec:objectives}.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+	The argument follows the nonlocal doubling-of-variables method with the split operator. 
+	The local part is handled by the standard degenerate-elliptic viscosity machinery, while the jump contribution is controlled by the small/large-jump decomposition and the half-relaxed limit stability assumed in Assumption~\ref{ass:hjb-regularity}. 
+	Boundary terms are treated differently in the Dirichlet and state-constraint cases, but in both regimes the comparison argument closes under Assumption~\ref{ass:comparison}.
+\end{proof}
+
+\begin{remark}[Boundary regimes for problem (P2)]\label{rem:bc_p2}
+	For exit-with-cost problems, the value function is tested on $[0,T)\times\mathcal X$ with prescribed boundary data on $\partial\mathcal X$. 
+	For hard state constraints, the relaxed viscosity notion allows contact points on $\partial\mathcal X$ and enforces the supersolution inequality up to the boundary in the Soner-type state-constraint sense, adapted here to the nonlocal split operator in Definition~\ref{def:nonlocal_split}. 
+	This distinction is essential in the jump setting, because nonlocal increments may interact with the boundary even when the local drift points inward.
+\end{remark}
+
+The ergodic formulation is not treated as a formal corollary of the finite-horizon problem. 
+Instead, it requires its own long-run value equation and recurrence assumptions. 
+Under Assumption~\ref{ass:ergodicity}, we seek an ergodic pair $(\varrho^\lambda,\chi^\lambda)$ satisfying the stationary nonlocal HJB--PIDE
+\begin{equation}\label{eq:ergodic_hjb_pide}
+	\varrho^\lambda
+	=
+	\inf_{u\in\mathcal U}
+	\Big\{
+	\langle b(x,u),\nabla \chi^\lambda(x)\rangle
+	+\tfrac12 \operatorname{tr}\!\big[\sigma\sigma^\top(x,u)D^2\chi^\lambda(x)\big]
+	+\mathcal I^u[\chi^\lambda](x)
+	+h(x)+\lambda\|u\|_{1,w}
+	\Big\},
+\end{equation}
+where $\varrho^\lambda$ is the optimal long-run average cost and $\chi^\lambda$ is the associated bias function, defined up to an additive constant.
+
+\begin{proposition}[Ergodic relaxed HJB--PIDE and invariant-measure representation]\label{prop:ergodic_hjb}
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, \ref{ass:ergodicity}, and \ref{ass:comparison}, together with the operator regularity conditions in Assumption~\ref{ass:hjb-regularity} adapted to the stationary setting. 
+	Then the ergodic value $\varrho^\lambda$ in \eqref{eq:ergodic-cost} is characterised by \eqref{eq:ergodic_hjb_pide} in the relaxed viscosity sense. 
+	Moreover, for any stationary Markov selector $\mu$ attaining the infimum in \eqref{eq:ergodic_hjb_pide}, one has
+	\[
+	\varrho^\lambda
+	=
+	\int_{\mathcal X}
+	\Big(
+	h(x)+\lambda\|\mu(x)\|_{1,w}
+	\Big)\,\pi^\mu(\mathrm dx),
+	\]
+	where $\pi^\mu$ is the invariant probability measure of the controlled process under $\mu$.
+\end{proposition}
+
+For higher-dimensional regimes, the value-theoretic object above is linked to a BSDE/FBSDE layer. 
+This interface is secondary to the HJB--PIDE theory but important for scalable computation.
+
+\begin{proposition}[BSDE/FBSDE consistency with the relaxed value process]\label{prop:bsde_consistency}
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, and \ref{ass:hjb-regularity}, and let $(Y,Z,K)$ solve the BSDE \eqref{eq:bsde} under a driver $f$ consistent with the running cost in \eqref{eq:l1-cost}. 
+	Then, whenever comparison holds for the corresponding nonlocal HJB--PIDE, the process $Y_t$ coincides with the relaxed value process $V_{1,T}^{\lambda}(t,x(t))$. 
+	In the ergodic setting, the analogous stationary BSDE/FBSDE formulation recovers the bias function up to an additive normalisation and the average-cost level $\varrho^\lambda$.
+\end{proposition}
+
+\subsection{Structure-dependent sparse selectors and auxiliary shut-off criteria}
+\label{subsec:switching_scores}
+\phantomsection\label{subsec:l0l1}
+\phantomsection\label{l0l1}
+
+We now turn to sparse-selector structure. 
+This material is deliberately placed after the nonlocal HJB--PIDE theory, because it is not the primary value-theoretic contribution of the paper. 
+The results below identify diagnostic scores, endpoint-based shut-off rules, and restricted regimes in which an $\ell_1$ surrogate reproduces an $\ell_0$ selector. 
+These conclusions depend on additional structure and should not be read as generic properties of control-dependent jump--diffusions.
+
+\begin{remark}[Viscosity interpretation of switching scores]\label{rem:switching_viscosity}
+	In general $V^\lambda$ is only a relaxed viscosity solution of the nonlocal HJB--PIDE. 
+	Whenever pointwise derivatives of $V^\lambda$ do not exist, the differential quantities introduced below are interpreted through a touching test function $\phi\in C^{1,2}$, with $\nabla V^\lambda$ and $D^2V^\lambda$ replaced by $(\nabla\phi,D^2\phi)$. 
+	This convention is consistent with the split nonlocal framework of Definition~\ref{def:nonlocal_split}.
+\end{remark}
+
+Assume first that the value function is sufficiently regular at $(t,x)$ to justify the following formal notation. 
+For each channel $i\in\{1,\dots,m\}$, define the switching score
+\begin{equation}\label{eq:psi_def}
+	\Psi_i(t,x)
+	:=\partial_{u_i}\!\Big(
+	b(t,x,u)\!\cdot\!\nabla V^\lambda(t,x)
+	+\tfrac12\operatorname{tr}\!\big[(\sigma\sigma^\top)(t,x,u)\,D^2V^\lambda(t,x)\big]
+	+\mathcal I^u[V^\lambda](t,x)
+	\Big)\Big|_{u=0}.
+\end{equation}
+More generally, one may interpret $\partial_{u_i}$ as a Clarke-type directional derivative at $u=0$ of the unpenalised Hamiltonian contribution.
+
+\begin{lemma}[Well-definedness of the switching score]\label{lem:psi_well_defined}
+	Suppose $b$ and $\sigma$ are differentiable in $u$ at $0$, and $\kappa(t,x,u,z)$ is differentiable in $u$ at $0$ for $\nu$-a.e.\ $z$. 
+	Assume that there exists $\Gamma_i:Z\to[0,\infty)$ such that
+	\[
+	\|\kappa_{u_i}(t,x,0,z)\|\le \Gamma_i(z),
+	\qquad
+	\int_Z (1\wedge \Gamma_i(z))\,\nu(\mathrm dz)<\infty.
+	\]
+	If, in addition, $V^\lambda(t,\cdot)$ is locally Lipschitz and $z\mapsto V^\lambda(t,x+\kappa(t,x,0,z))$ is $\nu$-integrable on $\{\|z\|\ge 1\}$, then $\partial_{u_i}\mathcal I^u[V^\lambda](t,x)|_{u=0}$ exists by dominated convergence, and
+	\begin{equation}\label{eq:psi_expansion}
+		\begin{aligned}
+			\Psi_i(t,x)
+			&= b_{u_i}(t,x,0)\!\cdot\!\nabla V^\lambda(t,x)
+			+\tfrac12\operatorname{tr}\!\big(\partial_{u_i}(\sigma\sigma^\top)(t,x,0)\,D^2V^\lambda(t,x)\big)\\
+			&\quad +\int_{Z}\!\Big(\nabla V^\lambda(t,x+\kappa(t,x,0,z))
+			-\mathbf 1_{\{\|z\|<1\}}\nabla V^\lambda(t,x)\Big)\!\cdot\!\kappa_{u_i}(t,x,0,z)\,\nu(\mathrm dz).
+		\end{aligned}
+	\end{equation}
+\end{lemma}
+
+For cross-channel comparison we use the normalised diagnostic magnitude
+\begin{equation}\label{eq:phi_def}
+	\Phi_i(t,x):=\frac{|\Psi_i(t,x)|}{u_{\max}^i},
+	\qquad
+	\mathcal U=\prod_{i=1}^m[-u_{\max}^i,u_{\max}^i].
+\end{equation}
+This quantity is a diagnostic object, not a universal exact shut-off rule. 
+In genuinely nonconvex problems with control-dependent diffusion or jumps, exact shut-off is governed by finite-difference endpoint gaps rather than by local derivatives alone.
+
+\begin{lemma}[Measurable selector]\label{lem:measurable_selector_thy}
+	Let $\mathcal U$ be compact. 
+	Assume that $u\mapsto H(t,x,p,X,u)$ is continuous for each $(t,x,p,X)$ and $(t,x)\mapsto H(t,x,p,X,u)$ is Borel for each fixed $u$. 
+	Then the argmin correspondence $\arg\min_{u\in\mathcal U}H(t,x,p,X,u)$ is nonempty and admits a Borel measurable selector $u^\star(t,x)$. 
+	If $u^\star$ is bounded, the feedback control $u(t)=u^\star(t,x(t))$ is progressively measurable and finite-horizon admissible.
+\end{lemma}
+
+\begin{assumption}[Endpoint-minimiser structure]\label{ass:endpoint-structure}
+	For each $(t,x)$ and each channel $i$, the one-dimensional section
+	\[
+	s\mapsto H_0(t,x,se_i)
+	\]
+	attains its minimum over $[-u_{\max}^i,u_{\max}^i]$ at the endpoint set $\{0,\pm u_{\max}^i\}$, where $H_0$ denotes the Hamiltonian excluding the $\ell_1$ term. 
+	Sufficient conditions include componentwise monotonicity or piecewise monotonicity of the generator with respect to $u_i$.
+\end{assumption}
+
+\begin{remark}[Normalisation of the $\ell_1$ threshold]\label{rem:normalized_l1_switch}
+	Under the channel-normalised weighted penalty
+	\[
+	\|u\|_{1,w}=\sum_{i=1}^m \frac{|u_i|}{u_{\max}^i},
+	\]
+	the penalty contribution of any saturated one-channel action equals $\lambda$. 
+	If instead one uses the unweighted penalty $\lambda\|u\|_1$, the endpoint comparison acquires the factor $\lambda u_{\max}^i$. 
+	We keep the normalised convention so that the continuous and discrete threshold statements remain channelwise scale-consistent.
+\end{remark}
+
+\begin{theorem}[Auxiliary shut-off criterion under endpoint structure]\label{thm:equiv_highthreshold}
+	Let $\mathcal U=\prod_i[-u_{\max}^i,u_{\max}^i]$ be compact and convex with $0\in\mathcal U$. 
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, \ref{ass:hjb-regularity}, and \ref{ass:endpoint-structure}. 
+	For each channel $i$, define the endpoint gap
+	\begin{equation}\label{eq:upsilon_def}
+		\Delta_i(t,x)
+		:=\max\Big\{\,H_0(t,x,0)-H_0(t,x,u_{\max}^i e_i),\;
+		H_0(t,x,0)-H_0(t,x,-u_{\max}^i e_i)\,\Big\},
+	\end{equation}
+	and the associated normalised diagnostic
+	\[
+	\Upsilon_i(t,x):=\frac{\Delta_i(t,x)}{u_{\max}^i}.
+	\]
+	Set
+	\begin{equation}\label{eq:lambda_star_hjb}
+		\lambda^\star_{\mathrm{HJB}}
+		:=\sup_{(t,x)\in[0,T]\times\mathcal D}\ \max_{i=1,\dots,m}\ \Delta_i(t,x),
+	\end{equation}
+	where $\mathcal D=\mathbb R^d$ or $\mathcal D=\mathcal X$, depending on the domain under consideration. 
+	Then, for any $\lambda\ge \lambda^\star_{\mathrm{HJB}}$, the $\ell_1$-optimal selector under $\|u\|_{1,w}$ is identically zero. 
+	In that restricted high-threshold regime, the zero selector is both $\ell_1$-optimal and $\ell_0$-optimal, so the argmin sets coincide.
+\end{theorem}
+
+\begin{proof}
+	Fix $(t,x)$ and a channel $i$. 
+	By Assumption~\ref{ass:endpoint-structure}, minimising
+	\[
+	s\mapsto H_0(t,x,se_i)+\lambda |s|/u_{\max}^i
+	\]
+	over $s\in[-u_{\max}^i,u_{\max}^i]$ reduces to the three-point set $\{0,\pm u_{\max}^i\}$. 
+	Since $\lambda\|\pm u_{\max}^i e_i\|_{1,w}=\lambda$, the choice $u_i^\lambda(t,x)=0$ is optimal if and only if
+	\[
+	H_0(t,x,0)\le H_0(t,x,\pm u_{\max}^i e_i)+\lambda,
+	\]
+	which is equivalent to $\lambda\ge \Delta_i(t,x)$. 
+	Taking the supremum over $(t,x)$ and $i$ yields \eqref{eq:lambda_star_hjb}.
+\end{proof}
+
+\begin{proposition}[Derivative-based criteria may underestimate the true shut-off level]\label{prop:deriv_underestimate}
+	Fix $(t,x)$ and a channel $i$. 
+	Assume that $H_0(t,x,se_i)$ is $C^2$ near $s=0$ and has expansion
+	\[
+	H_0(t,x,se_i)=H_0(t,x,0)+b\,s+\tfrac12 a\,s^2+o(s^2),
+	\]
+	where $b=\partial_s H_0(t,x,0)$ and $a=\partial_{ss}H_0(t,x,0)$. 
+	If $a<0$, then as $u_{\max}^i\downarrow0$ one has
+	\[
+	\Upsilon_i(t,x)=\frac{\Delta_i(t,x)}{u_{\max}^i}
+	=|b|+\tfrac12|a|\,u_{\max}^i+o(u_{\max}^i),
+	\]
+	so there exists a nonempty interval in which the derivative-based condition $\lambda\ge |b|$ is weaker than the true finite-difference shut-off threshold.
+\end{proposition}
+
+\subsection{Near-threshold control, auxiliary recovery regimes, and failure modes}
+\label{subsec:unified_equivalence}
+
+The results below quantify what remains true when exact endpoint ordering is unavailable or when one works with approximate switching scores rather than exact Hamiltonian gaps. 
+This is the appropriate level at which to discuss $\ell_0$--$\ell_1$ correspondence in the present paper: not as a universal law, but as a structure-dependent and often approximate phenomenon subordinate to the nonlocal value theory.
+
+\begin{definition}[Relaxed jump-normality]\label{def:rjn}
+	Fix weights $w_i>0$ and consider the penalty $\lambda\sum_{i=1}^m w_i|u_i|$. 
+	Given tolerances $\eta,\varepsilon\in(0,1)$, we say that relaxed jump-normality holds if, for all $t\in[0,T]$ and all channels $i$,
+	\[
+	\mathbb P\bigl(|\Psi_i(t,x(t))|>\lambda w_i\bigr)\le \varepsilon,
+	\qquad
+	\mathbb P\bigl(|\Psi_i(t,x(t))|=\lambda w_i\bigr)\le \eta,
+	\]
+	where $x(\cdot)$ is the controlled state process and $\Psi_i$ is given by \eqref{eq:psi_def}. 
+	When $\eta=\varepsilon=0$, the usual tie-exclusion condition is recovered.
+	
+	In the channel-normalised case $w_i=1/u_{\max}^i$, the threshold condition becomes
+	\[
+	\frac{|\Psi_i(t,x(t))|}{u_{\max}^i}\le \lambda.
+	\]
+\end{definition}
+
+\begin{remark}[Score-based near-threshold control versus endpoint-gap exactness]\label{rem:rjn_gap_vs_gap}
+	Definition~\ref{def:rjn} controls near-ties in the switching score. 
+	This is the natural object for learning-based surrogates, BSDE/FBSDE policies, and Monte Carlo or QMC score estimation. 
+	It should be distinguished from the endpoint-gap criterion in Theorem~\ref{thm:equiv_highthreshold}, which governs exact bang--off--bang decisions only under endpoint-minimiser structure.
+\end{remark}
+
+\begin{proposition}[Performance bounds under relaxed jump-normality]\label{prop:rjn_gap}
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy} and \ref{ass:cost}. 
+	Let relaxed jump-normality hold for some $\eta,\varepsilon\in(0,1)$. 
+	Define the pointwise minimiser of the score-linearised penalised objective by
+	\begin{equation}\label{eq:rjn_minimiser}
+		u_i^\lambda(t,x)
+		:= \arg\min_{s \in [-u_{\max}^i,\, u_{\max}^i]}
+		\Bigl( \Psi_i(t,x)\,s + \lambda w_i |s| \Bigr),
+		\qquad
+		u_i^\lambda(t,x)=0 \text{ if } |\Psi_i(t,x)|=\lambda w_i.
+	\end{equation}
+	Then, for every $t\in[0,T]$:
+	\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+		\item $\mathbb P\!\bigl(u_i^\lambda(t)\neq 0\bigr)\le \varepsilon$ for all channels $i$.
+		\item The amplitude satisfies
+		\[
+		\mathbb E\bigl[|u_i^\lambda(t)|\bigr]\le u_{\max}^i(\varepsilon+\eta),
+		\qquad
+		\mathbb E\bigl[\|u^\lambda(t)\|_1\bigr]\le \sum_{i=1}^m u_{\max}^i(\varepsilon+\eta).
+		\]
+		For the weighted norm,
+		\[
+		\mathbb E\bigl[\|u^\lambda(t)\|_{1,w}\bigr]
+		\le \sum_{i=1}^m w_i u_{\max}^i(\varepsilon+\eta),
+		\]
+		which reduces to $\mathbb E[\|u^\lambda(t)\|_{1,w}]\le m(\varepsilon+\eta)$ under the channel-normalised choice $w_i=1/u_{\max}^i$.
+		\item For an $\ell_0$-penalised objective with coefficient $\gamma>0$,
+		\[
+		0 \le V^{\lambda}(0,x_0)-V_{0,T}^{\gamma}(0,x_0)
+		\le T\sum_{i=1}^m\bigl((\lambda w_i u_{\max}^i-\gamma)^+\bigr)(\varepsilon+\eta).
+		\]
+	\end{enumerate}
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+	The event $\{u_i^\lambda\neq 0\}$ is contained in the union of the strict and tie events in Definition~\ref{def:rjn}, which yields the probability bound. 
+	The amplitude estimate follows from $|u_i^\lambda|\le u_{\max}^i\mathbf 1_{\{|\,\Psi_i|\ge \lambda w_i\}}$. 
+	The value-gap estimate compares the $\ell_1$ and $\ell_0$ penalties along the same $\ell_1$-optimal trajectory and then applies the probability bound channelwise.
+\end{proof}
+
+\begin{assumption}[Mean monotonicity]\label{ass:mean_monotonicity}
+	There exists $\delta_0>0$ such that, for all $\varphi\in C_b^2$, $(t,x)$, and $0<\delta\le \delta_0$, the map
+	\[
+	u\mapsto \mathbb E[\mathcal L^u\varphi(X_s^{t,x;u})]
+	\]
+	is componentwise nondecreasing on $\mathcal U$ for $s\in[t,t+\delta]$, where $X^{t,x;u}$ solves \eqref{eq:sde} under constant control $u$.
+\end{assumption}
+
+\begin{assumption}[Piecewise-monotone generator]\label{ass:piecewise_monotone_gen}
+	For each channel $i$, there exists a finite partition $\{U_k^{(i)}\}_{k=1}^{K_i}$ of the $u_i$-range such that, with the remaining coordinates fixed, the map
+	\[
+	u_i\mapsto \mathcal L^{(u_1,\dots,u_m)}\varphi(t,x)
+	\]
+	is monotone on each segment $U_k^{(i)}$ for every $\varphi\in C_b^2$, and continuity holds across adjacent segment boundaries.
+\end{assumption}
+
+\begin{assumption}[Uniform anti-concentration near the active quantile]\label{ass:anti-concentration}
+	\phantomsection\label{ass:eps-jump}
+	Fix $\varepsilon\in(0,1)$ and a compact penalty interval $[\lambda_{\min},\lambda_{\max}]\subset(0,\infty)$. 
+	Let
+	\[
+	\mathfrak P
+	:= \Big\{\mathcal L(X_t^{u}) : u\in\mathcal A_T,\ t\in[0,T]\Big\}
+	\cup
+	\Big\{\pi^\mu:\mu\in\mathcal A_{\mathrm{erg}}\Big\}.
+	\]
+	For each channel $i$, penalty level $\lambda$, and law $P\in\mathfrak P$, let $Y_{\lambda,i}:=|\Psi_i^\lambda|$ have density $f_{\lambda,i}^{P}$ and $(1-\varepsilon)$-quantile $Q_{1-\varepsilon,i}^{P}(\lambda)$. 
+	Assume that there exist constants $f_{\min}>0$ and $r_0>0$ such that
+	\[
+	\inf_{\lambda\in[\lambda_{\min},\lambda_{\max}]}\ \inf_i\ \inf_{P\in\mathfrak P}\
+	\inf_{q\in[Q_{1-\varepsilon,i}^{P}(\lambda)-r_0,\ Q_{1-\varepsilon,i}^{P}(\lambda)+r_0]}
+	f_{\lambda,i}^{P}(q)\ge f_{\min}.
+	\]
+\end{assumption}
+
+\begin{theorem}[Structure-dependent auxiliary $\ell_0$--$\ell_1$ recovery]\label{thm:unified_l0l1}
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, \ref{ass:hjb-regularity}, and \ref{ass:comparison}. 
+	Fix weights $w_i>0$ and consider the penalty $\lambda\sum_{i=1}^m w_i|u_i|$. 
+	Define
+	\begin{equation}\label{eq:lambda_star_phi}
+		\lambda^\star
+		:=\sup_{(t,x)\in[0,T]\times\mathcal D}\ \max_{i=1,\dots,m}\ \frac{|\Psi_i(t,x)|}{w_i},
+	\end{equation}
+	where $\mathcal D=\mathbb R^d$ or $\mathcal D=\mathcal X$. 
+	Under the channel-normalised choice $w_i=1/u_{\max}^i$, this becomes
+	\[
+	\lambda^\star=\sup_{(t,x)}\max_i \frac{|\Psi_i(t,x)|}{u_{\max}^i}.
+	\]
+	Then the following hold:
+	\begin{enumerate}[label=(\Alph*),leftmargin=2em,itemsep=2pt]
+		\item If Assumption~\ref{ass:mean_monotonicity} holds and $\lambda\ge\lambda^\star$, then the $\ell_1$-optimal selector is bang--off--bang almost everywhere, and the $\ell_1/\ell_0$ argmin sets coincide under the same weighting convention.
+		\item If Assumption~\ref{ass:piecewise_monotone_gen} holds and $\lambda\ge\lambda^\star$, then the same conclusion holds segmentwise and extends globally by continuity across the partition interfaces.
+		\item If Assumption~\ref{ass:anti-concentration} holds, then empirical or quantile-based choices of $\lambda$ control the near-threshold mass and yield approximate sparsity and value-gap bounds through Definition~\ref{def:rjn} and Proposition~\ref{prop:rjn_gap}.
+	\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Steady-state auxiliary recovery in the ergodic regime]\label{thm:ergodic_l0l1}
+	Consider the ergodic problem \eqref{eq:ergodic-cost}. 
+	Assume Assumptions~\ref{ass:U}--\ref{ass:levy}, \ref{ass:cost}, \ref{ass:ergodicity}, and, in addition, either Assumption~\ref{ass:mean_monotonicity} or Assumption~\ref{ass:piecewise_monotone_gen}. 
+	Then there exists a threshold $\lambda_{\mathrm{erg}}^\star>0$ such that, for all $\lambda\ge \lambda_{\mathrm{erg}}^\star$, the optimal stationary selector is bang--off--bang and the $\ell_1/\ell_0$ argmin sets coincide under the same weighting convention as in Theorem~\ref{thm:unified_l0l1}.
+\end{theorem}
+
+The structure-dependent results above have clear limits. 
+In particular, once the generator develops interior minima or the jump channel weakens the integrability needed for selector or BSDE arguments, exact correspondence between $\ell_0$ and $\ell_1$ should no longer be expected.
+
+\begin{proposition}[Minimal counterexample to generic $\ell_0$--$\ell_1$ equivalence]\label{prop:minimal_l0l1_counterexample}
+	Fix $\beta>0$ and $a\in\mathbb R$. 
+	Consider the instantaneous problems
+	\[
+	\min_{u\in\mathbb R}\;\; \tfrac12\beta u^{2}+a\,u+\lambda|u|
+	\qquad\text{and}\qquad
+	\min_{u\in\mathbb R}\;\; \tfrac12\beta u^{2}+a\,u+\gamma\,\mathbf 1_{\{u\ne0\}}.
+	\]
+	Then the $\ell_1$ model selects a nonzero control if and only if $|a|>\lambda$, whereas the $\ell_0$ model selects a nonzero control if and only if $|a|>\sqrt{2\beta\gamma}$. 
+	Unless $\beta=0$, or the penalties are tuned in an $a$-dependent way, the two selectors disagree on a nonempty parameter region.
+\end{proposition}
+
+\begin{proposition}[Interior minima induced by control-dependent diffusion]\label{prop:interior_minima_diffusion}
+	Consider the scalar model
+	\[
+	\mathrm d x_t=(a x_t+u_t)\,\mathrm dt + (\sigma_0+\beta u_t)\,\mathrm d W_t,
+	\qquad
+	u_t\in[-1,1],
+	\]
+	with running cost $x_t^2+\lambda|u_t|$. 
+	If the smooth part of the Hamiltonian along the control variable is strictly convex and its unpenalised minimiser lies in the interior of $[-1,1]\setminus\{0\}$, then the minimiser of the penalised Hamiltonian may also remain interior and nonzero for a nonempty interval of penalty levels. 
+	Consequently, bang--off--bang structure fails in general.
+\end{proposition}
+
+\begin{remark}[Heavy-tailed jumps and solver-level integrability]\label{rem:heavy_tail_integrability}
+	For L\'evy measures with polynomial tails, the compensated generator in \eqref{eq:hjb_pide_fh} may still be well defined under Assumption~\ref{ass:levy}. 
+	However, BSDE/FBSDE-based numerics and some verification arguments may require stronger integrability than the baseline HJB--PIDE theory. 
+	In strictly stable regimes, additional tempering or truncation may therefore be necessary at the solver level even when the relaxed nonlocal equation itself remains meaningful.
+\end{remark}
+
+\begin{proposition}[Jump--diffusion counterexample under violated structure or integrability]\label{prop:jumpdiff_counterexample}
+	In the scalar jump--diffusion
+	\begin{equation}\label{eq:jump_sde_counterexample}
+		\mathrm d x_t
+		= (a x_t+u_t)\,\mathrm dt + (\sigma_0+\beta u_t)\,\mathrm dW_t
+		+ \int_{\mathbb R} u_t\,z\,\widetilde N(\mathrm dz,\mathrm dt),
+		\qquad
+		u_t\in[-1,1],
+	\end{equation}
+	bang--off--bang structure and $\ell_0$--$\ell_1$ recovery may fail whenever either the diffusion channel generates interior minima as in Proposition~\ref{prop:interior_minima_diffusion}, or the jump tail violates the integrability required for the relevant selector or BSDE arguments.
+\end{proposition}
+
+\subsection{Bridge to monotone discretisation}
+\label{subsec:bridge_numerics}
+
+The last result in this section records the monotonicity property that links the relaxed HJB--PIDE theory to the IMEX semi--Lagrangian scheme developed in Section~\ref{sec:numerics}. 
+Its role is transitional: it is included here because the numerical operator is designed precisely to preserve the order structure required by the nonlocal comparison theory.
+
+\begin{lemma}[Discrete monotonicity under positive weights]\label{lem:disc-mono}
+	\phantomsection\label{disc-mono}
+	Assume that the local stencil in $\mathcal L^{h}_{\mathrm{loc},u}$ has nonnegative off-diagonal coefficients and that the jump quadrature/interpolation in \eqref{eq:num:jump_quad} uses nonnegative weights. 
+	Then the one-step operator $T_{\Delta t,h}$ in \eqref{eq:bellman-discrete} is monotone: if $W\le \widetilde W$ pointwise on the grid, then
+	\[
+	T_{\Delta t,h}W \le T_{\Delta t,h}\widetilde W,
+	\]
+	provided the explicit coefficients satisfy the CFL constraint \eqref{eq:cfl}. 
+	This property is the discrete counterpart of the properness and degenerate ellipticity used in the continuous relaxed-viscosity theory.
+\end{lemma}
+
+
+\section{Monotone Numerical Scheme for the Non-local HJB--PIDE}
+\label{sec:numerics}
+
+This section develops a boundary-consistent monotone approximation of the nonlocal HJB--PIDE \eqref{eq:hjb_pide_fh} associated with the sparse control problem. 
+The numerical objective is not merely to compute sparse selectors, but to preserve the analytical structure established in Section~\ref{sec:theory}: nonlocality of the jump operator, compatibility with Dirichlet and state-constrained boundaries, monotonicity required for relaxed-viscosity convergence, and consistency with both finite-horizon and ergodic value formulations. 
+Discrete thresholding and control pruning are introduced only as auxiliary mechanisms for computational localisation.
+
+Throughout this section, and in all grid-based experiments in Section~\ref{sec:experiments}, we fix the channel-normalised weighted penalty convention
+\begin{equation}\label{eq:num:penalty_convention}
+	\|u\|_{1,w}:=\sum_{i=1}^m \frac{|u_i|}{u_{\max}^i},
+	\qquad
+	\ell(t,x,u):=h(t,x)+\lambda\|u\|_{1,w}.
+\end{equation}
+Under \eqref{eq:num:penalty_convention}, every saturated one-channel action contributes the same unit penalty increment. 
+This normalisation is useful both for nodewise discrete control comparison and for scale-consistent diagnostics in BSDE/FBSDE-based implementations, but it should be viewed as a modelling convention subordinate to the nonlocal value approximation itself.
+
+\begin{remark}[Role of the normalised penalty in computation]\label{rem:num_normalization}
+	The convention \eqref{eq:num:penalty_convention} implies that, for a single channel $i$, the discrete comparison between $u_i=0$ and $u_i=\pm u_{\max}^i$ uses a penalty increment equal to $\lambda$ rather than $\lambda u_{\max}^i$. 
+	This makes channelwise control comparisons comparable across heterogeneous actuator bounds. 
+	It also aligns the grid-based endpoint-gap diagnostic with the normalised continuous score quantity $|\Psi_i|/u_{\max}^i$ introduced in Section~\ref{sec:theory}. 
+	However, the numerical scheme is not built around exact recovery; the normalisation is retained because it simplifies channelwise control screening while preserving consistency with the analytical sparse-control formulation.
+\end{remark}
+
+\subsection{Boundary-consistent discretisation, jump approximation, and Bellman operator}
+\label{subsec:discretization-bellman}
+
+Let $\mathcal G_h=\{x_j\}_{j\in\mathcal J}\subset\mathbb R^d$ be a Cartesian grid with spacing $h$ on a bounded computational domain $\mathcal X_h\subset\mathbb R^d$, and let $\{t_m\}_{m=0}^M$ be a uniform time grid with $\Delta t=t_{m+1}-t_m$. 
+The treatment of boundary nodes follows the control problem under consideration. 
+For exit-with-cost problems, boundary values are fixed by the prescribed Dirichlet data. 
+For hard state constraints, the boundary closure must remain compatible with the constrained nonlocal HJB--PIDE rather than merely produce a stable stencil. 
+Accordingly, we use monotone one-sided closures for the local operator together with a boundary treatment of the jump term that is chosen consistently with the intended constrained formulation, such as censoring, truncation, or exit-with-penalty closure. 
+Projection back into the domain is used only when the underlying model is itself projected or censored, since otherwise projection alters the target nonlocal operator.
+
+For each fixed control $u\in\mathcal U$, write $\mathcal L^u=\mathcal L^u_{\mathrm{loc}}+\mathcal I^u$, where $\mathcal I^u$ denotes the L\'evy jump operator. 
+The local drift--diffusion part is discretised by a monotone scheme: upwind differences for the first-order drift term and a positive wide-stencil approximation for the second-order diffusion term. 
+We denote the resulting local operator by $(\mathcal L^h_{\mathrm{loc},u}W)(x_j)$ and write it in the positive-coefficient form
+\begin{equation}\label{eq:loc_pos_form}
+	(\mathcal L^{h}_{\mathrm{loc},u} W)(x_j)
+	=\sum_{s\in\mathcal S_h} A_{j,s}(u)\,\big(W(x_{j+s})-W(x_j)\big),
+	\qquad A_{j,s}(u)\ge 0,
+\end{equation}
+with local outgoing mass
+\[
+\beta^{h}_{\mathrm{loc}}(x_j,u):=\sum_{s\in\mathcal S_h}A_{j,s}(u)\ge 0.
+\]
+
+To approximate the nonlocal term, we introduce a numerical split at radius $R>0$ and write $\mathcal I^u=\mathcal I^u_{<R}+\mathcal I^u_{\ge R}$. 
+This parameter $R$ is entirely numerical and should not be confused with the analytical viscosity split parameter $\rho\in(0,1)$ from Definition~\ref{def:nonlocal_split}. 
+Its role is to balance truncation, positivity, and computational efficiency.
+
+For the small-jump part, if the second-moment quantity
+\[
+\int_{\{\|z\|\le R\}}\|\kappa(t,x,u,z)\|^2\,\nu(\mathrm dz)
+\]
+is finite, we approximate the compensated small jumps by the diffusion surrogate
+\[
+\mathcal I^u_{<R}[V](t,x)\approx \tfrac12 \mathrm{tr}\!\big(Q_R(t,x,u)\,D^2V(t,x)\big),
+\qquad
+Q_R:=\int_{\{\|z\|\le R\}}\kappa\kappa^\top\,\nu(\mathrm dz)\succeq 0,
+\]
+and discretise the resulting term using the same positive wide-stencil machinery as for the local diffusion. 
+When this second-moment surrogate is not appropriate, we keep the small-jump contribution in explicit nonlocal form and approximate it together with the large-jump part by a positive quadrature rule.
+
+For the explicitly nonlocal jump contribution, we use
+\begin{equation}\label{eq:num:jump_quad}
+	(\mathcal I^{h,u}_{\ge R} W)(t_m,x_j)
+	=\sum_{\ell=1}^{N_q}\omega_\ell\,
+	\Big(W\big(\Pi_h(x_j+\kappa(t_m,x_j,u,z_\ell))\big)-W(x_j)\Big),
+	\qquad \omega_\ell\ge 0,
+\end{equation}
+where $\Pi_h$ is a monotone interpolation and boundary-closure operator with nonnegative barycentric weights. 
+In the interior, $\Pi_h$ is standard multilinear interpolation. 
+Near the boundary, it encodes either Dirichlet fixing, censoring, truncation, or exit-with-penalty closure, depending on the problem class. 
+The nonnegativity of the quadrature and interpolation weights ensures that the jump operator admits a positive-coefficient representation with outgoing mass
+\[
+\beta^{h}_{\mathrm{jump}}(x_j,u)\ge 0.
+\]
+Equal-weight QMC rules, such as scrambled Sobol' nodes, preserve positivity automatically through $\omega_\ell=1/N_q$.
+
+The explicit part of the scheme is required to satisfy a monotonicity condition. 
+A sufficient CFL-type condition is
+\begin{equation}\label{eq:cfl}
+	\Delta t \;\le\;
+	\bigg(\sup_{j,u}\Big(\beta^{h}_{\mathrm{loc}}(x_j,u)+\beta^{h,\mathrm{exp}}_{\mathrm{jump}}(x_j,u)\Big)\bigg)^{-1},
+\end{equation}
+where $\beta^{h,\mathrm{exp}}_{\mathrm{jump}}$ denotes the outgoing mass of the explicitly treated portion of the jump operator.
+
+The one-step Bellman update is then defined by
+\begin{equation}\label{eq:bellman-discrete}
+	(T_{\Delta t,h}W)(x_j)
+	:=\min_{u\in\mathcal U^h_{m,j}(\lambda)}\Big\{
+	\Delta t\,\ell(t_m,x_j,u)
+	+W(x_j)
+	+\Delta t\big(\mathcal L^{h}_{\mathrm{loc},u}W\big)(x_j)
+	+\Delta t\big(\mathcal I^{h,u}_{\ge R}W\big)(x_j)
+	\Big\},
+\end{equation}
+where $\ell$ is given by \eqref{eq:num:penalty_convention}. 
+The terminal condition is imposed as
+\[
+V_h^M(x_j)=g(x_j),
+\qquad
+V_h^m=T_{\Delta t,h}V_h^{m+1},
+\quad m=M-1,\dots,0.
+\]
+For any fixed control $u$, the update is monotone whenever the explicit coefficients satisfy \eqref{eq:cfl}, and the IMEX variant below enlarges the admissible monotone time-step range.
+
+\begin{remark}[IMEX splitting]\label{rem:imex-splitting}
+	If a portion of the jump operator is treated implicitly, we write
+	\[
+	\mathcal I=\theta\,\mathcal I_{\mathrm{imp}}+(1-\theta)\,\mathcal I_{\mathrm{exp}},
+	\qquad \theta\in[0,1].
+	\]
+	Monotonicity is preserved provided the implicit part yields an $M$-matrix system and the explicit part satisfies \eqref{eq:cfl}. 
+	The point of the IMEX split is not only computational stability, but also the preservation of the monotone order structure required by the relaxed-viscosity convergence theory.
+\end{remark}
+
+\begin{remark}[Explicit jump mass and monotone time-step region]\label{rem:imex-jumps}
+	\phantomsection\label{imex-jumps}
+	If part of the jump operator is treated explicitly, monotonicity requires an additional restriction of the form
+	\[
+	\Delta t\,\Lambda_h^{\mathrm{exp}}\le 1,
+	\qquad
+	\Lambda_h^{\mathrm{exp}}:=\sup_{j,u}\beta^{h,\mathrm{exp}}_{\mathrm{jump}}(x_j,u).
+	\]
+	Treating a larger portion of the jump term implicitly reduces $\Lambda_h^{\mathrm{exp}}$ and therefore enlarges the monotone time-step region while keeping the discrete operator compatible with the nonlocal value equation.
+\end{remark}
+
+\subsection{Discrete control restriction and preservation of sparse selector geometry}
+\label{subsec:num-threshold}
+
+The grid-based scheme does not require exhaustive search over the full bang--off--bang set unless the dimension is very small. 
+Instead, we use channelwise endpoint comparisons to localise the control search. 
+This step is computational rather than foundational: its role is to reduce the effective search space while remaining consistent with the sparse-control geometry studied in Section~\ref{sec:theory}.
+
+\begin{definition}[Active channel set and restricted control set]\label{def:active_set}
+	For each grid node and time level $(t_m,x_j)$, let $\mathcal A_{m,j}\subset\{1,\dots,m\}$ denote the set of channels allowed to be nonzero. 
+	Define
+	\[
+	\mathcal U^h_{m,j}(\lambda)
+	:=\Big\{u\in\mathbb R^m:\ 
+	u_i\in\{0,\pm u_{\max}^i\}\ \text{if } i\in\mathcal A_{m,j},\quad
+	u_i=0\ \text{if } i\notin\mathcal A_{m,j}\Big\}.
+	\]
+\end{definition}
+
+To construct $\mathcal A_{m,j}$, we use the unpenalised discrete Hamiltonian evaluation
+\[
+H_{0}^{h}(t_m,x_j;u;W)
+:=\big(\mathcal L^{h}_{\mathrm{loc},u}W\big)(x_j)
++\big(\mathcal I^{h,u}_{\ge R}W\big)(x_j)+h(t_m,x_j),
+\]
+and define the endpoint-gap diagnostic as follows.
+
+\begin{definition}[Discrete endpoint gap]\label{def:num:Phi_gap}
+	Fix $(t_m,x_j)$ and a continuation value $W$. 
+	The channelwise endpoint gap is
+	\[
+	\Upsilon^{h}_{i}(t_m,x_j;W)
+	:=\max\Big\{
+	H_{0}^{h}(t_m,x_j;0;W)-H_{0}^{h}(t_m,x_j;u_{\max}^i e_i;W),\;
+	H_{0}^{h}(t_m,x_j;0;W)-H_{0}^{h}(t_m,x_j;-u_{\max}^i e_i;W)
+	\Big\}.
+	\]
+	For cross-channel reporting we also define the normalised quantity
+	\[
+	\Phi^{h}_{i}(t_m,x_j;W):=\frac{\Upsilon_i^{h}(t_m,x_j;W)}{u_{\max}^i}.
+	\]
+	The quantity $\Upsilon_i^h$ governs the actual nodewise shut-off comparison under \eqref{eq:num:penalty_convention}, whereas $\Phi_i^h$ is a scale-free diagnostic.
+\end{definition}
+
+\begin{proposition}[Computable discrete shut-off certificate]\label{prop:num:lambda_discrete}
+	Fix $(t_m,x_j)$ and a continuation value $W$. 
+	Assume the local stencil is monotone and the jump approximation uses nonnegative quadrature weights and monotone boundary closure, as in \eqref{eq:num:jump_quad}. 
+	Consider the discrete bang--off--bang candidate set
+	\[
+	\mathcal U_d:=\prod_{i=1}^m\{0,\pm u_{\max}^i\}
+	\]
+	and the nodewise objective
+	\[
+	\mathfrak B_{m,j}(u;W):=H_0^h(t_m,x_j;u;W)+\lambda\|u\|_{1,w},
+	\qquad u\in\mathcal U_d.
+	\]
+	Suppose a discrete endpoint-minimiser structure holds channelwise. Then:
+	\begin{enumerate}[label=(\roman*),leftmargin=2em,itemsep=2pt]
+		\item With all other coordinates fixed at zero,
+		\[
+		u_i^\star=0 \quad\Longleftrightarrow\quad \lambda \ge \Upsilon_i^{h}(t_m,x_j;W).
+		\]
+		\item If
+		\[
+		\lambda^{h,\star}(W):=\max_{m,j,i}\Upsilon^{h}_{i}(t_m,x_j;W),
+		\]
+		then $\lambda\ge \lambda^{h,\star}(W)$ implies full nodewise shut-off on the grid.
+		\item The active set
+		\[
+		\mathcal A_{m,j}(W,\lambda):=\{\,i:\Upsilon_i^{h}(t_m,x_j;W)>\lambda\,\}
+		\]
+		localises the discrete minimiser, which remains bang--off--bang on the active channels.
+	\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+	Under \eqref{eq:num:penalty_convention},
+	\[
+	\|0\|_{1,w}=0,
+	\qquad
+	\|\pm u_{\max}^i e_i\|_{1,w}=1.
+	\]
+	Hence
+	\[
+	\mathfrak B_{m,j}(0;W)-\mathfrak B_{m,j}(\pm u_{\max}^i e_i;W)
+	=
+	\Big(H_0^h(t_m,x_j;0;W)-H_0^h(t_m,x_j;\pm u_{\max}^i e_i;W)\Big)-\lambda.
+	\]
+	Therefore $u_i^\star=0$ if and only if $\lambda$ dominates both endpoint improvements, which is equivalent to $\lambda\ge \Upsilon_i^h(t_m,x_j;W)$. 
+	The remaining claims follow by maximising over indices and excluding channels that fail the active-set criterion.
+\end{proof}
+
+\begin{remark}[Endpoint gaps versus derivative surrogates]\label{rem:num:gap_vs_score}
+	In nonconvex or nonsmooth problems, derivative-based channel scores need not determine the actual nodewise minimiser. 
+	The endpoint gap $\Upsilon_i^h$ is the exact discrete comparison quantity under the restricted bang--off--bang search regime, while $\Phi_i^h$ and related score surrogates are best interpreted as diagnostics or screening tools.
+\end{remark}
+
+\subsection{Monotonicity, consistency, convergence, and error structure}
+\label{subsec:convergence-meanmono}
+
+The next step is to show that the discrete scheme preserves the order structure required by the relaxed-viscosity theory and converges to the correct nonlocal value function. 
+The key point is that monotonicity is enforced not only in the interior, but also through the boundary closure of the jump term.
+
+\begin{theorem}[Monotonicity and Barles--Souganidis convergence]\label{thm:conv}
+	Assume Assumptions~\ref{ass:dynamics}--\ref{ass:levy} and the comparison framework in Assumption~\ref{ass:comparison}. 
+	Assume further that: 
+	(i) the local stencil is monotone; 
+	(ii) the jump approximation uses nonnegative quadrature weights and monotone boundary closure; and 
+	(iii) the explicit components satisfy the CFL condition \eqref{eq:cfl}. 
+	Then the scheme \eqref{eq:bellman-discrete} is monotone, $\ell_\infty$-stable on $\mathcal X_h$, and consistent with \eqref{eq:hjb_pide_fh} in the relaxed viscosity sense. 
+	Consequently, $V_h^m$ converges locally uniformly, as $h,\Delta t\to0$ with \eqref{eq:cfl}, to the unique relaxed viscosity solution $V^\lambda$ of \eqref{eq:hjb_pide_fh} in the polynomial-growth class singled out by the comparison theory.
+\end{theorem}
+
+\begin{remark}[Quantitative errors]
+	The convergence theorem above is qualitative. 
+	In practice, the approximation error depends on the spatial and temporal resolutions, the small-jump surrogate, the truncation radius $R$, and the quadrature or QMC accuracy of the jump approximation. 
+	These effects are separated below at the level of a generic residual estimate rather than a problem-specific asymptotic expansion.
+\end{remark}
+
+\begin{theorem}[Generic error bound for the monotone IMEX scheme]\label{thm:rate}
+	\phantomsection\label{rate}
+	Assume the conditions of Theorem~\ref{thm:conv} and a standard regularisation family $V^\varepsilon$ for the limiting value function. 
+	If the local truncation error against smooth test functions satisfies
+	\[
+	\bigl|(\partial_t+\mathcal L^u+\mathcal I^u)\phi-(\delta_t+\mathcal L^{h}_{\mathrm{loc},u}+\mathcal I^{h,u}_{\ge R})\phi\bigr|
+	\le C\bigl(h^{\theta_x}+\Delta t^{\theta_t}+\mathrm{SmallJumpErr}(R,h)+\mathrm{TruncErr}(R)+\mathrm{QMCerr}(N_q)\bigr),
+	\]
+	then
+	\[
+	\|V^\lambda - V_h\|_\infty
+	\le
+	C\Big(h^{\theta_x}+\Delta t^{\theta_t}+\mathrm{SmallJumpErr}(R,h)+\mathrm{TruncErr}(R)+\mathrm{QMCerr}(N_q)\Big).
+	\]
+\end{theorem}
+
+\begin{proposition}[Effective threshold inflation under IMEX and QMC error]\label{prop:lambda-imex-qmc}
+	Assume the monotone discretisation and the IMEX split of Remark~\ref{rem:imex-splitting}. 
+	Let $\lambda^{h,\star}(W)$ be the discrete shut-off level from Proposition~\ref{prop:num:lambda_discrete}. 
+	If the large-jump integral is approximated by equal-weight QMC with $N_q$ nodes, then there exist computable constants
+	$C_{\mathrm{imex}},C_{\mathrm{tail}},C_{\mathrm{qmc}}\ge0$ such that a sufficient nodewise shut-off condition is
+	\begin{equation}\label{eq:lambda-imex-qmc}
+		\lambda \;\ge\; \lambda^{h,\star}(W)
+		\;+\;C_{\mathrm{imex}}(1-\theta)\Delta t\,\Lambda_h^{\mathrm{exp}}
+		\;+\;C_{\mathrm{tail}}\mathrm{TruncErr}(R)
+		\;+\;C_{\mathrm{qmc}}\,N_q^{-1/2}.
+	\end{equation}
+	This estimate does not define the core numerical scheme; it quantifies how explicit splitting, tail truncation, and stochastic quadrature error perturb the auxiliary discrete shut-off certificate.
+\end{proposition}
+
+\begin{theorem}[Computation--statistics twofold bound]\label{thm:comp-stat-bound}
+	\phantomsection\label{comp-stat-bound}
+	Let $\widehat V_{h,\Delta t,S}$ be produced by 
+	(i) the monotone scheme \eqref{eq:bellman-discrete}, 
+	(ii) empirical averages with $S$ i.i.d.\ samples for any stochastic estimate appearing in the Hamiltonian or control-screening step, and 
+	(iii) quantile-based updates of $\lambda$. 
+	Then, for any $\delta\in(0,1)$, with probability at least $1-\delta$,
+	\[
+	\|\widehat V_{h,\Delta t,S}-V^\lambda\|_\infty
+	\le
+	C_{\mathrm{disc}}\Big(h^{\theta_x}+\Delta t^{\theta_t}+\mathrm{SmallJumpErr}(R,h)+\mathrm{TruncErr}(R)+\mathrm{QMCerr}(N_q)\Big)
+	+ C_{\mathrm{stat}}\sqrt{\frac{\log\!\big(\tfrac{c\,|\mathcal U_d|\,N_x\,M_t}{\delta}\big)}{S}}.
+	\]
+\end{theorem}
+
+\subsection{Penalty calibration, high-dimensional interfaces, and ergodic implementation}
+\label{subsec:lambda-tt-fbsde}
+
+The grid-based IMEX scheme is appropriate in moderate dimension, but the computational framework of the paper must also cover higher-dimensional and ergodic regimes. 
+We therefore combine the monotone grid method with three auxiliary interfaces: quantile-based penalty calibration, tensor compression in the moderate-dimensional regime, and jump-augmented BSDE/FBSDE solvers in dimensions where full grids are no longer practical.
+
+Penalty calibration is performed through a damped quantile update
+\[
+\lambda \leftarrow \Pi_{[\lambda_{\min},\lambda_{\max}]}\Big(\gamma\,\widehat Q_{1-\varepsilon} + (1-\gamma)\lambda\Big),
+\qquad \gamma\in(0,1),
+\]
+where $\widehat Q_{1-\varepsilon}$ is an empirical quantile of a nonnegative control-screening proxy. 
+To remain aligned with the discrete control-search mechanism of Proposition~\ref{prop:num:lambda_discrete}, we take this proxy to be the endpoint-gap magnitude
+\[
+Y\equiv \Upsilon_i^h(t_m,x_j;V_h^{m+1}).
+\]
+In this way, empirical penalty updates remain tied to the actual discrete control-comparison quantity rather than to an unrelated surrogate statistic.
+
+For moderate state dimension, we accelerate the backward Bellman sweeps by tensor-train compression of the grid value function after each update. 
+The point of TT compression here is not to alter the scheme, but to reduce memory and evaluation cost while preserving the admissible range of the discrete value function through controlled rounding and clipping.
+
+For larger dimensions, we solve the same control problem through a jump-augmented deep FBSDE method under the same penalty convention \eqref{eq:num:penalty_convention}. 
+The learned control is parameterised in relaxed form and projected componentwise at evaluation time. 
+When the structure-dependent recovery results of Section~\ref{sec:theory} apply, this projection coincides with the underlying sparse selector. 
+Outside such regimes, we use an active-set projection guided by endpoint-gap or score-based screening, thereby maintaining consistency with the sparse-control diagnostics without claiming exact equivalence in general.
+
+\begin{algorithm}[ht]
+	\caption{Adaptive penalty selection and active-set control search}
+	\label{alg:lambda-selection}
+	\KwIn{Initial $\lambda_0$; quantile level $1-\varepsilon$; relaxation parameter $\gamma\in(0,1)$; tolerance \texttt{tol}}
+	\KwOut{Tuned penalty $\lambda$ and active-set policy search rule}
+	$\lambda \gets \Pi_{[\lambda_{\min},\lambda_{\max}]}\big(\lambda_0\big)$\;
+	\Repeat{$|\lambda^{+}-\lambda|<\texttt{tol}$}{
+		\textbf{Solve} the HJB--PIDE numerically (grid+TT if feasible, otherwise jump-FBSDE) with current $\lambda$\;
+		Compute endpoint gaps $\Upsilon_i^h(t_m,x_j;V_h^{m+1})$ according to Definition~\ref{def:num:Phi_gap}\;
+		Estimate $\widehat Q_{1-\varepsilon}$ from sampled or aggregated gap magnitudes\;
+		$\lambda^{+}\gets \Pi_{[\lambda_{\min},\lambda_{\max}]}\big(\gamma\,\widehat Q_{1-\varepsilon}+(1-\gamma)\lambda\big)$\;
+		$\lambda\gets \lambda^{+}$\;
+	}
+	\Return{$\lambda$ and $\mathcal A_{m,j}(V,\lambda)=\{i:\Upsilon_i^h>\lambda\}$}\;
+\end{algorithm}
+
+The ergodic regime requires an additional steady-state interpretation. 
+Let $\vartheta(\lambda)$ denote the optimal long-run average cost in \eqref{eq:ergodic-cost}. 
+Under standard envelope and Danskin-type regularity, a subgradient of $\vartheta$ at $\lambda$ is represented by the steady-state weighted activity level,
+\begin{equation}\label{eq:ergodic_subgradient}
+	\partial \vartheta(\lambda)
+	\subseteq
+	\Big\{\ \mathbb E_{\pi^\mu}\big[\|u^\mu(X)\|_{1,w}\big]\ :\ \mu \text{ is optimal at }\lambda\ \Big\},
+	\qquad
+	\|u\|_{1,w}=\sum_{i=1}^m \frac{|u_i|}{u_{\max}^i}.
+\end{equation}
+When the optimal stationary selector is $\pi^\mu$-a.s.\ unique, one has
+\[
+\vartheta'(\lambda)=\mathbb E_{\pi^\mu}[\|u^\star(X)\|_{1,w}].
+\]
+This representation is useful for ergodic penalty tuning, because it links the derivative of the average-cost curve directly to steady-state activity and therefore provides a principled criterion for sparse-control calibration in the long-run regime.
+
+\subsection{Steady-state sensitivity and ergodic tuning}
+\label{sec:lam-sens}
+
+The previous subsection already introduced the subgradient representation of the ergodic value with respect to the penalty parameter. 
+For implementation, this sensitivity is used in two complementary ways. 
+First, it provides a stopping criterion for ergodic penalty continuation: once the steady-state activity reaches a prescribed target band, further increase of $\lambda$ has a predictable marginal effect on the average cost. 
+Second, it offers a diagnostic for comparing finite-horizon and ergodic sparse regimes under the same channel-normalised penalty convention.
+
+In practice, the ergodic tuning loop combines the stationary HJB--PIDE solver, or its jump-FBSDE surrogate, with repeated estimation of the invariant-measure activity
+\[
+\mathbb E_{\pi^\mu}\big[\|u^\mu(X)\|_{1,w}\big].
+\]
+Because this quantity is the natural subgradient of the average-cost map, it is more informative than one-step threshold statistics when the objective is long-run sparse regulation rather than transient shut-off. 
+This distinction is important in the present paper: finite-horizon endpoint-gap screening remains useful for localised control search, but the ergodic regime is fundamentally governed by invariant-measure activity and average-cost sensitivity rather than by a single-step switching comparison.
+
+
+
+%========================================================
+\section{Numerical Experiments}
+\label{sec:experiments}
+
+This section evaluates the computational framework developed in Sections~\ref{sec:theory}--\ref{sec:numerics} for sparse control of control-dependent jump--diffusions under finite-horizon and ergodic objectives. The experimental goal is broader than checking whether a sparse surrogate reproduces a benchmark selector. We instead assess four aspects of the proposed framework: compatibility with the nonlocal HJB--PIDE discretisation, robustness under jump perturbations, computational feasibility across solver regimes, and steady-state sparse regulation in the ergodic setting.
+
+Unless stated otherwise, all grid-based experiments use the monotone discretisation introduced in Section~\ref{sec:numerics}, including positive stencils for the local operator, positive-weight jump quadrature, and the same IMEX treatment of the jump term. Paired comparisons within this discretisation class are used to isolate modelling and algorithmic effects under common random numbers. Comparisons across solver regimes, such as monotone grid HJB versus deep jump-FBSDE, are reported separately because their approximation biases do not cancel and should not be interpreted as fairness-critical head-to-head tests.
+
+Throughout the grid-based experiments, and whenever a penalty value $\lambda$ is reported, we use the channel-normalized weighted penalty
+\[
+\|u\|_{1,w}=\sum_{i=1}^m \frac{|u_i|}{u_{\max}^i},
+\qquad
+\ell(t,x,u)=h(t,x)+\lambda\|u\|_{1,w},
+\]
+consistent with Section~\ref{sec:numerics}. Grid-based policies are already evaluated on the discrete bang--off--bang control set. For solver regimes that output relaxed controls, such as deep FBSDE, all reported activity rates and penalty contributions are computed after the same deployment-time projection used in policy evaluation.
+
+\subsection{Experimental protocol, metrics, and reproducibility}
+\label{subsec:exp_protocol}
+
+We report the following performance measures. For a trajectory/control pair $(x(\cdot),u(\cdot))$ on $[0,T]$ with $u\in\mathbb R^m$, the activity level is
+\[
+\mathrm{Act}(u):=\frac{1}{mT}\sum_{i=1}^m\int_0^T \mathbf 1_{\{|u_i(t)|>0\}}\,\mathrm dt,
+\]
+reported as $100\times \mathrm{Act}(u)\%$. In ergodic runs, the time average is taken after burn-in. We further report the total task cost under the row-specific penalty parameter used by each method, the RMSE whenever a reference trajectory is available, the empirical frequency of boundary or constraint violation when state constraints are active, and runtime as an implementation-dependent indicator.
+
+All paired comparisons use common random numbers, with matched Brownian and jump streams, in order to reduce variance. For light-tailed metrics we report normal-based $95\%$ confidence intervals on paired differences and use paired $t$-tests. For heavy-tailed costs we report median-of-means estimates with $K=10$ blocks together with BCa bootstrap confidence intervals ($10^4$ resamples) on paired differences, and hypothesis testing is based on the paired two-sided Wilcoxon signed-rank test. Two methods are regarded as statistically indistinguishable only when the paired test yields $p>0.1$ and the estimated practical effect is small relative to the task scale.
+
+Table~\ref{tab:hyper} lists the shared hyper-parameters used by the grid-based solvers. Table~\ref{tab:repro-checklist} summarises the minimum reproducibility information required to interpret the numerical results, including the jump law, truncation strategy, IMEX split, control bounds, penalty convention, and the configuration of the jump-FBSDE solver.
+
+\begin{table}[htbp]
+	\centering\small
+	\caption{Shared hyper-parameters (grid-based solvers).}
+	\label{tab:hyper}
+	\renewcommand{\arraystretch}{1.05}
+	\begin{tabular}{|l|c|l|c|}
+		\hline
+		$\Delta t$ & $5\times 10^{-3}$ & value-iteration tolerance & $10^{-6}$ \\
+		\hline
+		Sparse-grid level $l$ & 3 & jump quadrature level $L$ & 7 \\
+		\hline
+		TT rank cap $r_{\max}$ & 32 & hardware (runtime only) & A100 FP32 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+	\centering\footnotesize
+	\caption{Reproducibility checklist (minimum information set).}
+	\label{tab:repro-checklist}
+	\renewcommand{\arraystretch}{1.08}
+	\setlength{\tabcolsep}{6pt}
+	\begin{tabularx}{0.98\linewidth}{|>{\raggedright\arraybackslash}p{0.27\linewidth}|X|}
+		\hline
+		L\'evy / tempering &
+		Tempered-$\alpha$ stable jumps with $\alpha=1.4$; exponential tempering $\propto e^{-\kappa\|z\|}$ with $\kappa=2.0$;
+		jump scale matrix $\Gamma$ (benchmark-specific; see Appendix for explicit law and parameters);
+		generator implemented in compensated form (Appendix). \\
+		\hline
+		Cutoff / truncation &
+		Cutoff $R=1.0$ for the numerical small/large-jump split; large-jump tail truncated at $\|z\|\le Z_{\max}$ (Appendix / released config);
+		small jumps: diffusion replacement when $\int_{\|z\|\le R}\|\kappa\|^2\nu(dz)<\infty$, otherwise discretised directly by positive-weight quadrature. \\
+		\hline
+		QMC / quadrature &
+		Grid runs: positive quadrature level $L=7$.
+		QMC runs: $N_q=8192$, jump dimension $=6$, node set = scrambled Sobol' (equal weights $\omega_\ell=1/N_q$). \\
+		\hline
+		Discretisation &
+		$h=0.05$, $\Delta t=5\times10^{-3}$.
+		CFL: \eqref{eq:cfl} for the explicit parts.
+		Boundary closure: Dirichlet uses multilinear interpolation; state-constraint runs use censoring or exit-with-penalty closure, with no projection unless the model itself is projected. \\
+		\hline
+		IMEX &
+		IMEX weight $\theta=0.8$.
+		Explicit jump mass $\Lambda_h^{\mathrm{exp}}:=\sup_{j,u}\beta^{h,\mathrm{exp}}_{\mathrm{jump}}(x_j,u)$
+		(used for timestep admissibility and for the sufficient perturbation bound in Proposition~\ref{prop:lambda-imex-qmc}). \\
+		\hline
+		Control bounds / penalty &
+		Control bounds: $u_{\max}^i\equiv 1.0$ for all channels.
+		Penalty convention: $\|u\|_{1,w}=\sum_{i=1}^m |u_i|/u_{\max}^i$,
+		$\ell(t,x,u)=h(t,x)+\lambda\|u\|_{1,w}$.
+		This convention is used consistently in both the numerical scheme and the reported objective values. \\
+		\hline
+		Active-set / $\lambda$ update &
+		Quantile update (Algorithm~\ref{alg:lambda-selection}): $\varepsilon=0.02$, relaxation $\gamma=0.5$,
+		$\lambda_{\min}=0.1$, $\lambda_{\max}=10.0$.
+		Control-screening proxy: discrete endpoint gaps $\Upsilon_i^h$.
+		Sampling: $S=4096$ with common random numbers; max outer iterations $=3$; tolerance $=10^{-3}$. \\
+		\hline
+		FBSDE network / training &
+		Network: width 64, depth 3; batch 256; Adam; learning rate $3\times10^{-4}$; epochs 5000; loss = MSE;
+		LR schedule = cosine; evaluation-time projection onto $\{0,\pm u_{\max}^i\}$ channelwise,
+		or active-set projection based on gap screening when coupling is retained. \\
+		\hline
+	\end{tabularx}
+\end{table}
+
+\subsection{Finite-horizon jump benchmarks, solver scalability, and ablation}
+\label{sec:experiments:highdim}
+
+We first examine finite-horizon sparse control under jump perturbations. The purpose of this subsection is twofold: to assess the behaviour of the monotone nonlocal discretisation in a moderate-dimensional regime where grid-based computation is feasible, and to demonstrate the transition to a higher-dimensional solver regime when the grid-based approach becomes computationally prohibitive.
+
+The first benchmark is a linearised 6-DOF manipulator with state dimension $d=12$ and control dimension $m=6$,
+\[
+\mathrm d x
+=(Ax+Bu)\,\mathrm dt
++\Sigma_0\!\bigl(1+0.2\|u\|\bigr)\,\mathrm dW_t
++\int_{\mathbb R^{6}}\Gamma z\,\widetilde N(\mathrm dz,\mathrm dt),
+\]
+where $A,B,\Sigma_0,\Gamma$ are bounded matrices and the jump law is tempered so that Assumption~\ref{ass:levy} is satisfied. We use the finite-horizon objective \eqref{eq:l1-cost} under the penalty convention fixed above, with the quadratic running state cost absorbed into $h$. Because the control dimension is moderate, the full bang--off--bang discrete control set $\{0,\pm u_{\max}\}^6$ remains tractable, and the value function is computed by the monotone HJB--PIDE scheme of Section~\ref{sec:numerics} together with TT compression.
+
+\begin{table}[htbp]
+	\centering\small
+	\caption{6-DOF manipulator: finite-horizon sparse control under tempered jumps (mean $\pm$95\% CI, $M=300$ paired trials).}
+	\label{tab:manip6d}
+	\begin{tabular}{|l|c|c|c|}
+		\hline
+		Method & Activity (\%) & Cost & RMSE (rad) \\
+		\hline
+		$\ell_0$ benchmark (discrete enumeration) & 34.1$\pm$1.3 & 18.7$\pm$0.3 & 0.057$\pm$0.004 \\
+		Proposed $\ell_1$ sparse controller       & 33.7$\pm$1.4 & 18.8$\pm$0.4 & 0.059$\pm$0.004 \\
+		Dense MPC baseline                        & 100.0        & 23.6$\pm$0.6 & 0.082$\pm$0.006 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:manip6d} shows that the proposed sparse controller preserves trajectory quality while reducing activity substantially relative to the dense baseline. The proximity between the proposed weighted $\ell_1$ policy and the discrete $\ell_0$ benchmark is reported here as a benchmark-specific structural observation rather than as the central claim of the experimental section. The more important point for the present paper is that the monotone nonlocal solver remains numerically stable under control-dependent diffusion and jump perturbations while delivering sparse finite-horizon control.
+
+The second benchmark is a 14-dimensional PV--battery microgrid with tempered $\alpha$-stable jumps ($\alpha=1.4$). In this setting, the monotone grid HJB scheme becomes memory-limited at the chosen resolution, so we switch to the jump-augmented deep FBSDE solver described in Section~\ref{sec:numerics}. This benchmark is therefore used to document solver-regime transition rather than to produce a fairness-critical comparison between unrelated numerical architectures.
+
+\begin{table}[htbp]
+	\centering\small
+	\caption{High-dimensional solver-regime study on the 14-D microgrid.}
+	\label{tab:bsde-vs-hjb}
+	\begin{tabular}{|l|c|c|c|}
+		\hline
+		Method & Converged & Cost & Activity (\%) \\
+		\hline
+		Monotone grid HJB (memory-limited) & no & ---   & ---  \\
+		Deep jump-FBSDE sparse solver      & yes & 26.91 & 26.8 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:bsde-vs-hjb} highlights the computational role of the BSDE/FBSDE interface introduced in Section~\ref{sec:theory}. At this dimension, the grid-based monotone HJB solver is not practical at the selected resolution, whereas the jump-FBSDE solver converges and yields a sparse policy with moderate activity. The experiment therefore supports the multi-layer computational framework of the paper: monotone nonlocal grids in moderate dimension, and jump-FBSDE surrogates in higher-dimensional regimes.
+
+We next assess the contribution of the major algorithmic components within the same monotone grid-based pipeline. The ablation variants are: \textsc{Full}, which combines sparse grid, TT compression, adaptive penalty selection, IMEX treatment, and positive-weight jump quadrature; \textsc{--TT}, which removes TT compression; \textsc{--SG}, which replaces the sparse grid by a full tensor grid at the same one-dimensional resolution; \textsc{--Adapt}, which fixes $\lambda$ to a constant fraction of the tuned value; and \textsc{--Damp}, which removes value-iteration damping. Runtime bars report the median of five paired runs, and activity dots report mean values with $95\%$ confidence intervals computed from paired differences relative to \textsc{Full}.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.48\linewidth]{ablation.pdf}
+	\caption{Ablation within the monotone grid-based pipeline: runtime (bars; median of 5 paired runs) and activity (dots; mean $\pm$95\% CI on paired differences).}
+	\label{fig:ablate}
+\end{figure}
+
+The ablation confirms that the proposed implementation gains are not concentrated in a single component. TT compression primarily improves tractability, sparse grids reduce the tensor-product burden, and adaptive penalty calibration stabilises the achieved activity level. IMEX and positive-weight jump quadrature are retained throughout because they are structural ingredients of the monotone nonlocal discretisation rather than optional performance add-ons.
+
+\subsection{Ergodic sparse regulation, penalty sensitivity, and steady-state performance}
+\label{sec:RVI}
+
+We now turn to the ergodic regime. This part of the experimental section is particularly important for the revised manuscript because it supports the long-run sparse-control layer developed in Section~\ref{sec:theory}, rather than merely a finite-horizon approximation study. The ergodic HJB--PIDE is solved by a normalized relative value iteration consistent with the average-cost formulation \eqref{eq:ergodic-cost}.
+
+In the ergodic setting, the time index is dropped and the control search set becomes $\mathcal U_j^h(\lambda)$ at each grid node $x_j$. Let $(\omega_j)_j$ be positive quadrature weights over the spatial grid and let $\mathcal G^{h,u}$ denote the full implemented monotone generator,
+\[
+\mathcal G^{h,u}:=\mathcal L^{h}_{\mathrm{loc},u}+\mathcal I^{h,u},
+\]
+where $\mathcal I^{h,u}$ includes the numerical jump approximation described in Section~\ref{sec:numerics}. Given an iterate $H^{(k)}$, define the residual
+\[
+R^{(k)}(x_j)
+=\inf_{u\in\mathcal U^h_{j}(\lambda)}
+\Big\{(\mathcal G^{h,u}H^{(k)})(x_j)+h(x_j)+\lambda\|u\|_{1,w}\Big\},
+\qquad
+\vartheta^{(k)}
+=\frac{\sum_j \omega_j R^{(k)}(x_j)}{\sum_j \omega_j},
+\]
+update to $\widetilde H^{(k+1)}$ by one monotone implicit/IMEX evaluation step, and normalize by
+\[
+H^{(k+1)} := \widetilde H^{(k+1)} -
+\frac{\sum_j \omega_j\,\widetilde H^{(k+1)}(x_j)}{\sum_j \omega_j}.
+\]
+The iteration is stopped when $\|R^{(k)}-\vartheta^{(k)}\mathbf 1\|_\infty<10^{-5}$.
+
+Before comparing ergodic controllers, we examine the sensitivity of the stationary sparse policy to the penalty parameter. The penalty update follows Algorithm~\ref{alg:lambda-selection} with the endpoint-gap proxy $\Upsilon_i^h$, but here the main purpose is not to certify exact shut-off. Instead, the update is used to target a steady-state activity band in a stable and reproducible way. The resulting comparison is shown in Table~\ref{tab:lam-tune}.
+
+\begin{table}[htbp]
+	\centering\small
+	\caption{Ergodic penalty sensitivity and quantile-based calibration on the 4-bus microgrid. Reported average cost is the total stationary objective $\mathbb E_{\pi}[h(X)+\lambda\|u(X)\|_{1,w}]$ under the row-specific $\lambda$.}
+	\label{tab:lam-tune}
+	\begin{tabular}{|l|c|c|c|}
+		\hline
+		Method & $\lambda$ & Activity (\%) & Avg.\ cost $\vartheta$ \\
+		\hline
+		Hand-tuned              & 1.40 & 29.7 & 1.873 \\
+		Data-driven (quantile)  & 1.37 & 30.1 & 1.876 \\
+		Too-large ($\times1.8$) & 2.52 & 11.2 & 1.982 \\
+		Too-small ($\times0.5$) & 0.70 & 42.4 & 1.941 \\
+		\hline
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:lam-tune} shows that the quantile-based update reaches essentially the same activity/cost trade-off as manual tuning, while overly large and overly small penalties lead respectively to excessive shut-off and excessive activation. This experiment supports the use of activity-targeted continuation in the ergodic regime and is consistent with the steady-state sensitivity interpretation of the average-cost map, without requiring the penalty to be identified with a worst-case threshold quantity.
+
+We next compare the proposed ergodic sparse controller with an exact $\ell_0$ benchmark, obtained by exact enumeration when the control dimension is small enough, and with a dense LQR-type baseline. Activity is computed from the deployed bang--off--bang control, and average costs are reported under the same running-cost convention \eqref{eq:num:penalty_convention}. Whenever hypothesis tests are invoked, they are based on paired long-run time-average estimates under common random numbers.
+
+\begin{table}[htbp]
+	\centering\small
+	\caption{Ergodic sparse-control performance on the 4-bus microgrid.}
+	\label{tab:method-comparison}
+	\renewcommand{\arraystretch}{1.1}
+	\begin{tabular}{|l|c|c|c|}
+		\hline
+		Method & Avg.\ cost $\vartheta$ & Activity (\%) & Runtime \\
+		\hline
+		Proposed $\ell_1$ sparse controller & 1.873 & 26.4 & 47\,s \\
+		Exact $\ell_0$ benchmark            & 1.872 & 26.5 & \texttt{ref.} \\
+		Dense LQR baseline                  & 2.311 & 100.0 & 21\,s \\
+		\hline
+	\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.48\linewidth]{ergodic_bang.pdf}
+	\caption{Steady-state sparse control pattern on the 4-bus microgrid.}
+	\label{fig:ergodic-bang}
+\end{figure}
+
+Table~\ref{tab:method-comparison} and Figure~\ref{fig:ergodic-bang} show that the proposed ergodic sparse controller achieves essentially the same long-run activity and average cost as the enumerated $\ell_0$ benchmark, while strongly reducing actuator usage relative to the dense baseline. Here again, the empirical proximity to the $\ell_0$ benchmark should be interpreted as a problem-specific structural observation within the 4-bus microgrid model, not as the organising claim of the paper. The more important conclusion is that the proposed framework supports stable steady-state sparse regulation in a nonlocal jump setting and offers a practically usable link between average-cost sensitivity, activity control, and deployable bang--off--bang policies.
+
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper developed a boundary-consistent framework for sparse stochastic control of control-dependent jump--diffusions under finite-horizon and ergodic objectives. The central theoretical contribution is a relaxed value-theoretic treatment of the associated nonlocal HJB--PIDE in the presence of discontinuous sparse penalties, control-dependent diffusion and jump amplitudes, and explicit state constraints. Within this framework, we established the relaxed HJB--PIDE formulation, comparison-based well-posedness, and the corresponding ergodic extension under recurrence assumptions, together with a BSDE/FBSDE interface for higher-dimensional computation.
+
+On the numerical side, we designed a monotone IMEX semi--Lagrangian approximation with positive-weight treatment of the jump operator and boundary closures consistent with the intended constrained formulation. This construction preserves the order structure required by the relaxed-viscosity theory and supports both moderate-dimensional grid-based computation and higher-dimensional jump-FBSDE implementations. The resulting computational framework is therefore not tied to a single solver architecture, but links monotone nonlocal discretisation, active-set sparse control search, and ergodic penalty sensitivity within one coherent sparse-control pipeline.
+
+The experiments support this broader interpretation. In finite-horizon robotic and microgrid benchmarks, the proposed methods deliver stable sparse control under jump perturbations while remaining computationally tractable across solver regimes. In the ergodic setting, the framework yields effective steady-state sparse regulation and a practically usable relation between penalty tuning, long-run activity, and average-cost sensitivity. In several low- or moderate-dimensional benchmarks, the proposed weighted $\ell_1$ policies are also numerically close to enumerated $\ell_0$ baselines. However, this proximity should be interpreted as a structure-dependent empirical phenomenon rather than as the organising claim of the paper.
+
+Under additional structural hypotheses, we further identified bang--off--bang selector regimes and auxiliary $\ell_0$--$\ell_1$ recovery mechanisms, together with failure modes when control-dependent diffusion or jumps induce interior minima or weaken the ordering required for exact selector correspondence. These results clarify when sparse surrogate models can reproduce hard activation structure, but they remain subordinate to the main contribution of the paper, namely a nonlocal, constrained, and computationally scalable theory of sparse stochastic control for control-dependent jump--diffusions.
+
+Several directions remain open. On the analytical side, it would be valuable to weaken the comparison assumptions for more singular nonlocal kernels and to extend the ergodic theory beyond the current recurrence conditions. On the computational side, sharper boundary-consistent error estimates, adaptive domain truncation for heavy-tailed jump laws, and theoretically controlled hybrid grid--FBSDE solvers would further strengthen the framework. These questions are particularly relevant for high-dimensional constrained systems in which sparse control, nonlocal uncertainty, and long-run operation must be handled simultaneously.
+
+%\bibliographystyle{unsrt}
+\bibliography{references}
+
+\appendix
+
+\section{Additional Kernel Conditions for Quantitative Error Estimates}
+\label{app:kernel-rate}
+
+This appendix records the extra kernel and tail conditions used specifically for the \emph{quantitative} estimate in Theorem~\ref{thm:rate}. These hypotheses are not part of the baseline convergence theory. The qualitative convergence result in Theorem~\ref{thm:conv} continues to rely primarily on monotonicity, stability, consistency, and comparison for the nonlocal HJB--PIDE. By contrast, Theorem~\ref{thm:rate} requires stronger amplitude and tail control in order to quantify the small-jump approximation error, the truncation remainder, and the quadrature or QMC approximation error.
+
+Throughout, the jump mark satisfies $z\in Z\subset\mathbb R^{r}\setminus\{0\}$ and the jump amplitude is $\kappa(t,x,u,z)\in\mathbb R^d$. The conditions below are stated directly in terms of $\kappa$, since the quantitative bounds entering the numerical analysis depend on the effective jump amplitude rather than on the L\'evy measure alone.
+
+For a truncation radius $R>0$, we split
+\[
+\nu(\mathrm dz)=\nu_{\mathrm{sm}}(\mathrm dz)\mathbf 1_{\{\|z\|\le R\}}+
+\nu_{\mathrm{lg}}(\mathrm dz)\mathbf 1_{\{\|z\|>R\}},
+\]
+and decompose the nonlocal generator accordingly. This split serves two different purposes in the paper: it supports the analytical handling of small and large jumps in the viscosity framework, and it underlies the implemented numerical approximation in Section~\ref{sec:numerics}. The quantitative assumptions below concern the second role.
+
+When a local diffusion correction is used for small jumps, we require the uniform second-moment condition
+\begin{equation}\label{eq:app:smalljump-second-moment}
+	\sup_{(t,x,u)}\int_{\{\|z\|\le R\}}\|\kappa(t,x,u,z)\|^2\,\nu(\mathrm dz)<\infty.
+\end{equation}
+A sufficient condition is the linear growth estimate
+\[
+\|\kappa(t,x,u,z)\|\le C_\kappa(1+\|z\|),
+\]
+uniformly on the relevant compact control set, together with
+\[
+\int_{\|z\|\le R}\|z\|^2\,\nu(\mathrm dz)<\infty.
+\]
+If a compensated Taylor expansion is used in the small-jump correction, we additionally assume that $\nu_{\mathrm{sm}}$ admits a locally integrable density with H\"older exponent $\beta>0$ on compact subsets of $\mathbb R^r$. This ensures that the remainder can be controlled uniformly over compacta. Under the monotone stencil, the small-jump local replacement is at least first-order consistent, while second-order local consistency can be achieved under $C^2$ test regularity and sufficiently wide positive stencils. The global rate in Theorem~\ref{thm:rate}, however, is not upgraded unless stronger regularity of the value function is also available.
+
+For the large-jump region, we impose a finite $(2+\eta)$-moment condition for some $\eta>0$:
+\begin{equation}\label{eq:app:largejump-moment}
+	\sup_{(t,x,u)}\int_{\{\|z\|>1\}}\|\kappa(t,x,u,z)\|^{2+\eta}\,\nu(\mathrm dz)<\infty.
+\end{equation}
+Under the sufficient growth condition $\|\kappa(t,x,u,z)\|\le C_\kappa(1+\|z\|)$, this follows from
+\[
+\int_{\|z\|>1}\|z\|^{2+\eta}\,\nu(\mathrm dz)<\infty.
+\]
+In particular, for $R>1$, Markov's inequality yields the amplitude-tail bound
+\[
+\int_{\{\|z\|>R\}}\|\kappa(t,x,u,z)\|\,\nu(\mathrm dz)
+\le
+R^{-(1+\eta)}
+\sup_{(t,x,u)}\int_{\{\|z\|>1\}}\|\kappa(t,x,u,z)\|^{2+\eta}\,\nu(\mathrm dz),
+\]
+which provides a deterministic envelope for the truncation remainder entering $\mathrm{TruncErr}(R)$.
+
+Tempered $\alpha$-stable kernels fit naturally into this setting. If the L\'evy density satisfies
+\[
+\nu(z)\asymp \|z\|^{-r-\alpha}e^{-\mu\|z\|},
+\qquad
+\alpha\in(1,2),\ \mu>0,
+\]
+then the large-jump remainder decays exponentially, and one obtains
+\[
+\int_{\{\|z\|>R\}}\cdots\,\nu(\mathrm dz)=\mathcal O(e^{-\mu R})
+\]
+for suitable test integrands. By contrast, for untempered $\alpha$-stable laws with $\mu=0$, the same remainders are only polynomially small, typically of order $\mathcal O(R^{-\alpha})$ after normalisation. This distinction is numerically important because it affects both the truncation level required for a target accuracy and the practical balance between explicit nonlocal approximation and small-jump diffusion replacement.
+
+Taken together, \eqref{eq:app:smalljump-second-moment} and \eqref{eq:app:largejump-moment}, together with the positivity and CFL conditions in Section~\ref{sec:numerics}, justify the quantitative decomposition of the deterministic numerical error into
+\[
+\mathrm{SmallJumpErr}(R,h),\qquad
+\mathrm{TruncErr}(R),\qquad
+\mathrm{QMCerr}(N_q)
+\]
+as used in Theorem~\ref{thm:rate}.
+
+A final remark concerns the explicit jump-mass restriction in Remark~\ref{rem:imex-jumps}. If the implicit jump component $\mathcal I_{\mathrm{imp}}$ is discretised through a monotone positive-weight operator that yields an $M$-matrix system, then the explicit-mass restriction of the form
+\[
+\Delta t\,\Lambda_h^{\mathrm{exp}}\le 1
+\]
+can be removed or substantially relaxed for that portion of the jump operator without destroying monotonicity or stability; see, for instance, \cite{rostami2017numerical} for closely related IMEX--PIDE constructions.
+
+\section{Auxiliary Perturbation Analysis for IMEX and QMC Control Screening}
+\label{app:imex-qmc}
+
+This appendix explains the perturbation mechanism underlying \eqref{eq:lambda-imex-qmc}. Its role is auxiliary. The main numerical scheme is defined and analysed independently of the argument below. What is studied here is only the effect of IMEX splitting, jump truncation, and QMC approximation on the \emph{discrete control-screening quantity} used in Proposition~\ref{prop:num:lambda_discrete}. In other words, this appendix quantifies how approximation errors perturb the endpoint-gap diagnostic that supports active-set localisation and conservative shut-off decisions.
+
+Let $W$ denote the continuation value in the discrete Bellman step, typically $W=V_h^{m+1}$. For each node $(t_m,x_j)$ and channel $i$, let $\Upsilon_i^h(t_m,x_j;W)$ be the ideal discrete endpoint gap from Definition~\ref{def:num:Phi_gap}, and let $\widehat{\Upsilon}_i^h$ denote the actually computed gap under the implemented IMEX/truncation/QMC approximation.
+
+The relevant error direction is the \emph{upper} perturbation of the computed gap. A false activation can occur if the numerical approximation overestimates the true endpoint improvement, so that $\widehat{\Upsilon}_i^h>\Upsilon_i^h$ and a fixed penalty $\lambda$ no longer dominates the computed gap even though it dominates the true one. A conservative way to exclude such false-on events is therefore to assume an upper perturbation envelope of the form
+\begin{equation}\label{eq:app:gap-upper-envelope}
+	\widehat{\Upsilon}_i^h(t_m,x_j;W)\ \le\ \Upsilon_i^h(t_m,x_j;W)\ +\ \Delta_i.
+\end{equation}
+If $\lambda^{h,\star}(W):=\max_{m,j,i}\Upsilon_i^h(t_m,x_j;W)$ denotes the ideal gridwide shut-off threshold, then a sufficient condition ensuring $\lambda\ge \widehat{\Upsilon}_i^h$ for all nodes and channels is
+\begin{equation}\label{eq:app:gap-stability}
+	\lambda \ \ge\ \lambda^{h,\star}(W)\ +\ \sup_{m,j,i}\Delta_i.
+\end{equation}
+
+We decompose $\Delta_i$ into three contributions,
+\[
+\Delta_i \;\le\;
+\Delta_i^{\mathrm{imex}}
++\Delta_i^{\mathrm{trunc}}
++\Delta_i^{\mathrm{qmc}},
+\]
+corresponding respectively to the explicit IMEX component, jump truncation beyond radius $R$, and QMC approximation on the retained nonlocal domain.
+
+For the IMEX component, let
+\[
+\Lambda_h^{\mathrm{exp}}:=\sup_{j,u}\beta^{h,\mathrm{exp}}_{\mathrm{jump}}(x_j,u)
+\]
+denote the total explicit jump mass captured by the positive quadrature used in the explicit part of the scheme. Under positivity of the stencil and uniform boundedness of the continuation value, one obtains a bound of the form
+\begin{equation}\label{eq:app:imex-bias}
+	\Delta_i^{\mathrm{imex}}
+	\ \le\ C_{\mathrm{imex}}\,(1-\theta)\,\Delta t\,\Lambda_h^{\mathrm{exp}},
+\end{equation}
+where $C_{\mathrm{imex}}$ depends only on stability constants of the value iterate and the interpolation or closure operator. This term vanishes in the fully implicit jump limit $\theta\uparrow 1$.
+
+For truncation beyond radius $R$, let
+\[
+M_{2+\eta}:=\sup_{(t,x,u)}\int_{\{\|z\|>1\}}\|\kappa(t,x,u,z)\|^{2+\eta}\,\nu(\mathrm dz),
+\]
+which is finite under \eqref{eq:app:largejump-moment}. Assuming the closure and interpolation remain $\ell_\infty$-stable, the contribution of the discarded tail to the endpoint gap satisfies
+\begin{equation}\label{eq:app:trunc-bias}
+	\Delta_i^{\mathrm{trunc}}
+	\ \le\ C_{\mathrm{tail}}\;\mathrm{TruncErr}(R),
+\end{equation}
+where $\mathrm{TruncErr}(R)$ may be instantiated by a deterministic tail envelope. For polynomial tails, one may take $\mathrm{TruncErr}(R)=R^{-(1+\eta)}M_{2+\eta}$ up to a constant factor absorbed into $C_{\mathrm{tail}}$. For tempered-stable kernels, one may instead use an exponentially decaying envelope $\mathcal O(e^{-\mu R})$.
+
+For the QMC contribution, assume that the retained large-jump integral is approximated by equal-weight scrambled Sobol' sampling with $N_q$ nodes. Under square-integrability of the integrand, the resulting endpoint-gap perturbation satisfies
+\begin{equation}\label{eq:app:qmc-bias}
+	\Delta_i^{\mathrm{qmc}}
+	\ \le\ C_{\mathrm{qmc}}\,N_q^{-1/2},
+\end{equation}
+up to optional logarithmic corrections in more pessimistic worst-case bounds. Here $C_{\mathrm{qmc}}$ depends on a variance proxy for the nonlocal integrand together with the stability constants of the interpolation and boundary-closure operators.
+
+Combining \eqref{eq:app:gap-stability}, \eqref{eq:app:imex-bias}, \eqref{eq:app:trunc-bias}, and \eqref{eq:app:qmc-bias} yields the conservative sufficient condition
+\[
+\lambda \ge \lambda^{h,\star}(W)
++ C_{\mathrm{imex}}(1-\theta)\Delta t\,\Lambda_h^{\mathrm{exp}}
++ C_{\mathrm{tail}}\mathrm{TruncErr}(R)
++ C_{\mathrm{qmc}}\,N_q^{-1/2},
+\]
+which restates Proposition~\ref{prop:lambda-imex-qmc}. The practical interpretation is straightforward: increasing implicitness reduces the IMEX perturbation, enlarging $R$ reduces the truncation contribution, and increasing $N_q$ reduces the stochastic quadrature component. None of these terms defines the scheme itself; they simply quantify how numerical approximation perturbs the auxiliary endpoint-gap screening rule.
+
+\section{Computation--Statistics Error Propagation}
+\label{app:comp-stat}
+
+This appendix derives the computation--statistics decomposition used in Theorem~\ref{thm:comp-stat-bound}. The objective is to separate deterministic numerical error from sampling error when empirical approximations are used inside the Hamiltonian evaluation, control-screening step, or penalty-update mechanism.
+
+Let $\widehat{\mathcal H}$ be an $S$-sample empirical estimator of a stochastic Hamiltonian component at a fixed site $(x_j,t_m,u)$, and let $\mathcal H$ denote the corresponding random quantity under the sampling protocol. In the light-tailed regime, suppose that the fluctuations are sub-Gaussian with proxy variance $\sigma_H^2$, so that
+\[
+\Pr\!\Big(\big|\widehat{\mathcal H}-\mathbb E\mathcal H\big|\ge \epsilon\Big)
+\le 2\exp\!\Big(-\frac{S\epsilon^2}{2\sigma_H^2}\Big).
+\]
+A union bound over all evaluated sites, time levels, and candidate controls yields, with probability at least $1-\delta$,
+\begin{equation}\label{eq:app:union}
+	\sup_{j,m,u}\big|\widehat{\mathcal H}-\mathbb E\mathcal H\big|
+	\le \sigma_H \sqrt{\frac{2\log\!\bigl(\tfrac{c\,|\mathcal U^h|\,N_x\,M_t}{\delta}\bigr)}{S}}
+	=: \varepsilon_S,
+\end{equation}
+where $N_x:=|\mathcal J|$ is the number of grid nodes, $M_t$ is the number of time steps, and $|\mathcal U^h|$ is the number of actually evaluated controls per site. Under active-set control restriction, $|\mathcal U^h|$ is often far smaller than the naive full cardinality $3^m$.
+
+The next step is to propagate this sampling perturbation through the monotone Bellman operator. Let $T_{\Delta t,h}$ be the one-step operator defined in \eqref{eq:bellman-discrete}. By monotonicity and $\ell_\infty$ stability, a one-step Hamiltonian perturbation bounded by $\varepsilon_S$ produces a one-step value perturbation of order $\mathcal O(\Delta t\,\varepsilon_S)$. Iterating over the full horizon and applying a discrete Gr\"onwall argument yields
+\[
+\|\widehat V_{h,\Delta t,S}-V_{h,\Delta t}\|_\infty
+\le C_{\mathrm{stat}}\,\varepsilon_S,
+\]
+for a constant $C_{\mathrm{stat}}$ depending on the horizon length and the stencil or closure stability constants, but not on $S$.
+
+Finally, adding the deterministic discretisation error from Theorem~\ref{thm:rate} gives the twofold decomposition stated in Theorem~\ref{thm:comp-stat-bound}. The first term captures the deterministic numerical approximation error generated by space-time discretisation, small-jump replacement, tail truncation, and QMC quadrature. The second term captures sampling fluctuations in any empirical ingredient of the Bellman or control-screening step.
+
+The sub-Gaussian assumption above is convenient but not indispensable. In heavy-tailed regimes, one replaces \eqref{eq:app:union} by a robust concentration bound based on median-of-means or truncation. This yields an error decomposition of the same qualitative form, albeit with different constants and logarithmic factors, and is consistent with the robust evaluation protocol used in Section~\ref{sec:experiments}.
+
+\end{document}

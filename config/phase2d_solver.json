@@ -1,0 +1,62 @@
+{
+  "grid": {
+    "n": 81,
+    "n_ref": 141,
+    "xmax": 1.5,
+    "dt": 0.04,
+    "T_steps": 45
+  },
+  "control": {
+    "u_max": [1.0, 1.0]
+  },
+  "phase": {
+    "tau": 0.02,
+    "tol_zero": 1e-10
+  },
+  "model": {
+    "a1": 1.05,
+    "a2": 1.00,
+    "cross12": 0.22,
+    "cross21": 0.18,
+    "sigma0": [0.18, 0.16],
+    "beta_diff": 0.35,
+    "jump_eta": 0.32,
+    "jump_intensity": 0.20,
+    "jump_matrix": [[1.00, 0.20], [0.10, 0.85]],
+    "jump_nodes": [
+      [-1.0,  0.0],
+      [ 1.0,  0.0],
+      [ 0.0, -1.0],
+      [ 0.0,  1.0],
+      [-0.7071, -0.7071],
+      [-0.7071,  0.7071],
+      [ 0.7071, -0.7071],
+      [ 0.7071,  0.7071]
+    ],
+    "jump_weights": [0.14, 0.14, 0.14, 0.14, 0.11, 0.11, 0.11, 0.11]
+  },
+  "cost": {
+    "q_state": [1.0, 1.2],
+    "r_quad": [0.05, 0.05],
+    "terminal_mult": 2.0,
+    "boundary_value": 3.0,
+    "exit_penalty": 5.0
+  },
+  "experiments": {
+    "lambda_reconstruct": 0.45,
+    "lambda_grid": [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95],
+    "jump_eta_grid": [0.10, 0.18, 0.26, 0.34, 0.42, 0.50],
+    "beta_diff_grid": [0.05, 0.15, 0.25, 0.35, 0.45, 0.55],
+    "boundary_modes": ["dirichlet", "censor", "exit_penalty"],
+    "coarse_n_list": [41, 61, 81]
+  },
+  "ergodic": {
+    "max_iter": 450,
+    "tol": 1e-6,
+    "damping": 0.85,
+    "sim_steps": 18000,
+    "burnin": 3000,
+    "seed": 42,
+    "boundary_mode": "censor"
+  }
+}

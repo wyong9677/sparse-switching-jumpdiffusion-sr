@@ -1,0 +1,309 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[ruled,linesnumbered]{algorithm2e}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{float}
+\usepackage{hyperref}
+\hypersetup{colorlinks=false}
+
+\title{\bf Supplementary Material:\\Relaxed Sparse Stochastic Control under Control-Dependent Diffusion and State Constraints}
+\author{}
+\date{}
+
+\begin{document}
+	\maketitle
+	\vspace{-1em}
+	
+	\section*{Overview}
+	This document collects every technical detail removed from the main paper:
+	
+	\begin{itemize}
+		\item \textbf{Algorithms}\\
+		S-Alg.\,1 Adaptive \(\lambda\) tuning\\
+		S-Alg.\,2 Monotone Bellman on sparse grids\\
+		S-Alg.\,3 Tensor–train compressed Bellman\\
+		S-Alg.\,4 Deep FBSDE training
+		\item \textbf{Supplementary Sections}\\
+		Section A Approximation accuracy \& scalability (former App.~A)\\
+		Section B Adaptive \(\lambda\)-homotopy (former App.~B)\\
+		Section C System-level observations \& numerical modules (former App.~C)
+		\item Table A-1  Hyper-parameters for the deep BSDE network.
+	\end{itemize}
+	
+
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  S-Alg.1  λ-homotopy  %%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Algorithm 1: Adaptive Regularization of \(\lambda\)}
+	
+	\paragraph{Relation to Main Text (§ 4.3.1 “Adaptive \(\lambda\)” \& Section B).}
+	Implements the homotopy strategy sketched in § 4.3.1.  Turns the quantile/sparsity idea (proved in Section B) into an executable loop.
+	
+	\begin{algorithm}[H]
+		\caption{Homotopy update for \(\lambda\)}\label{alg:lambda}
+		\SetAlgoLined\DontPrintSemicolon
+		\KwIn{\(\lambda_0\); mode \(\in\{\texttt{quantile},\texttt{sparsity}\}\);
+			tolerance \(\varepsilon\); rate \(\gamma\); max iter \(K_{\max}\)}
+		\KwOut{Adapted \(\lambda_\star\)}
+		\(\lambda\leftarrow\lambda_0\)\;
+		\For{\(k=1\;\KwTo\;K_{\max}\)}{
+			Solve control problem with current \(\lambda\)\;   % S-Alg.2 or S-Alg.4
+			\uIf{mode==\texttt{quantile}}{
+				Estimate empirical \((1-\alpha)\)-quantile \(Q_{1-\alpha}\)\;
+				\(\lambda_{\rm new}\leftarrow\gamma Q_{1-\alpha}+(1-\gamma)\lambda\)\;
+			}\Else{
+				Compute sparsity \(s\)\;
+				\uIf{\(s>s^\star\)}{\(\lambda_{\rm new}\leftarrow\lambda(1+\gamma)\)\;}
+				\Else{\(\lambda_{\rm new}\leftarrow\lambda(1-\gamma)\)\;}
+			}
+			\If{\(|\lambda_{\rm new}-\lambda|<\varepsilon\)}{break\;}
+			\(\lambda\leftarrow\lambda_{\rm new}\)\;
+		}
+		\Return \(\lambda_\star=\lambda\)\;
+	\end{algorithm}
+	
+	\vspace{-0.7em}\paragraph{Notes.}
+	Quantile step uses \(M=O(\sigma^2\varepsilon^{-2})\) samples; sparsity loop stops when \(|s-s^\star|\!<\!\delta\).  
+	Convergence bound and cost analysis are given in Section B.
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  S-Alg.2  Grid Bellman  %%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Algorithm 2: Monotone Bellman Value Iteration}
+	
+\paragraph{Relation to Main Text (§ 4.1 “Sparse Bellman Solver”, § 4.2 “Discrete Switching”, Section A).}
+Implements the discrete Bellman operator (18) with bang–off–bang control, quadrature/QMC integration for jumps, finite-difference stencil for diffusion, optional IMEX, and state-constraint projection.  The stencil uses 7-point (in 2-D) or 15-point (in $d\ge3$) non-negative weights to preserve monotonicity~\cite{jakobsen2005continuous}.
+
+\paragraph{Relation to Main Text (§ 4.1 “Sparse Bellman Solver”, § 4.2 “Discrete Switching”, Section A).}
+Implements the discrete Bellman operator (equation (18)) with bang–off–bang control, jump integrals via Gauss–Hermite or Sobol’ QMC, a 7-point/15-point finite-difference stencil for diffusion, an optional IMEX step, and state-constraint projection.  The stencil uses non-negative weights in 2-D (7-point) or $d\ge3$ (15-point) to ensure monotonicity~\cite{jakobsen2005continuous}.
+
+\begin{algorithm}[H]
+	\caption{Monotone Bellman Iteration on Sparse Grid}\label{alg:bellman-full}
+	\SetAlgoLined
+	\DontPrintSemicolon
+	
+	\KwIn{Grid $G_h$; time steps $\{t_m\}_{m=0}^M$; control set $U_d(\lambda)$; 
+		jump dimension $k=\dim(z)$; quadrature points $P$; QMC points $N_q$; 
+		projection operator $\Pi_{\mathcal X}$}
+	\KwOut{Value array $\{V^m\}_{m=0}^M$}
+	
+	\BlankLine
+	\textbf{Finite-difference stencil:} Use a 7-point stencil when $d=2$, or a 15-point stencil when $d\ge3$, each with non-negative weights to preserve monotonicity~\cite{jakobsen2005continuous}.
+	\BlankLine
+	
+	Initialize $V^M(x_j)\gets g(x_j)$ for all $x_j\in G_h$\;
+	
+	\For{$m = M-1$ \KwTo $0$}{
+		\ForEach{$x_j \in G_h$}{
+			\ForEach{$u \in U_d(\lambda)$}{
+				\uIf{$k \le 3$}{
+					Compute $(\mathcal I^h V^{\,m+1})(x_j)$ via $P$-point Gauss–Hermite quadrature\;
+				}{
+					Compute $(\mathcal I^h V^{\,m+1})(x_j)$ via scrambled Sobol’ QMC with $N_q = O(h^{-2})$\;
+				}
+				Evaluate jump rate $\beta^h_u(x_j)$\;
+				$\displaystyle 
+				\hat V_u \;\leftarrow\; 
+				\Delta t \bigl[h(t_m,x_j) + \lambda\|u\|_1 \bigr]
+				+ \Delta t\,(\mathcal I^h V^{\,m+1})(x_j)
+				+ \bigl[\,1 - \Delta t\,\beta^h_u(x_j)\bigr]\,V^{\,m+1}(x_j).
+				$\;
+			}
+			$V^m(x_j)\leftarrow \min_{u}\hat V_u$\;
+			\If{state constraints active}{
+				$V^m(x_j)\leftarrow \Pi_{\mathcal X}\bigl(V^m(x_j)\bigr)$\;
+			}
+		}
+		\tcp*[f]{IMEX option: treat jump integral implicitly to relax $\Delta t\,\Lambda \le 1$}
+	}
+	
+	\Return $\{V^m\}_{m=0}^M$\;
+\end{algorithm}
+
+\paragraph{Remarks.}
+\begin{itemize}[itemsep=0pt,topsep=0pt]
+	\item \textbf{Stencil Details:} The 7-point (2-D) or 15-point ($d\ge3$) stencil uses non-negative finite-difference weights, guaranteeing monotonicity~\cite{jakobsen2005continuous}.
+	\item \textbf{Quadrature vs.\ QMC:} If $k\le3$, use $P$-point Gauss–Hermite to approximate the jump integral. If $k>3$, use scrambled Sobol’ QMC with $N_q=O(h^{-2})$ samples to achieve $O(h^2)$ variance.
+	\item \textbf{IMEX Option:} To avoid the restriction $\Delta t\,\Lambda \le 1$, treat the jump integral term implicitly, solving a small local linear system involving $V^{m+1}$.
+	\item \textbf{Control Set Generation:} $U_d(\lambda)=\{0,\pm u_{\max}\}$ is constructed by Algorithm S-1 under the current $\lambda$.
+	\item \textbf{Mean-Monotone Extension:} Optionally, replace $\min_u \hat V_u$ by $\min_u \widehat H(u;x_j)$, where $\widehat H$ is the Monte Carlo estimate of the Hamiltonian, then rebuild $U_d(\lambda)$ iteratively (see § 4.2).
+	\item \textbf{Complexity:} Each time step costs $O(\lvert G_h\rvert\,\lvert U_d\rvert)$.  On modern GPUs (e.g.\ Nvidia A100), fused CUDA kernels can perform $\sim10^8$ node updates per second.
+\end{itemize}
+
+	\vspace{-0.7em}\paragraph{Notes.}
+	Quadrature/QMC error and CFL/IMEX criteria are detailed in Section A.  
+	Mean-monotone refinement is optional (§ 4.2).
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  S-Alg.3  TT Bellman   %%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Algorithm 3: Tensor–Train Compressed Value Iteration}
+
+	
+	\paragraph{Relation to Main Text (§ 4.3.2 “TT-based Solver”, Section A).}
+	Embeds S-Alg.\,2 inside TT cores; SVD truncation obeys
+	\(\delta_{TT}\le C_{\rm stab}h^2\).
+	
+	\begin{algorithm}[H]
+		\caption{TT-compressed Bellman sweep}\label{alg:tt}
+		\SetAlgoLined\DontPrintSemicolon
+		\KwIn{TT \(V^{m+1}\); \(r_{\max}\); \(\delta_{TT}\); tol \(\tau\)}
+		\Repeat{\(\|V^m_{\rm rec}-V^{m+1}_{\rm rec}\|_\infty<\tau\)}{
+			\For{\(k=1\) \KwTo \(d\)}{
+				Apply S-Alg.\,\ref{alg:bellman} to core \(k\);\;
+				Truncate SVD singular values \(<\delta_{TT}\) and cap rank \(r_{\max}\)\;
+			}
+		}
+		\Return \(V^m\)\;
+	\end{algorithm}
+	
+	\vspace{-0.7em}\paragraph{Notes.}
+	Typical \(r_{\max}\approx32\); error and rank guidelines in Section A.
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  S-Alg.4  Deep FBSDE  %%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section*{Algorithm 4: Deep FBSDE Training Workflow}
+	
+	\paragraph{Relation to Main Text (§ 4.5 ``Deep FBSDE'' Solver, Section B).}
+	Simulates state paths with jumps, projects controls, and minimises BSDE residual.
+	
+	\begin{algorithm}[H]
+		\caption{Deep FBSDE training}\label{alg:fbsde}
+		\SetAlgoLined\DontPrintSemicolon
+		\KwIn{Nets \(\Theta\); batch \(B\); steps \(N\); \(\Delta t\); jump law \(\nu\); epochs \(E\)}
+		\For{\(epoch=1\) \KwTo \(E\)}{
+			\For{mini-batch \(b=1\) \KwTo \(B\)}{
+				Initialise \((X_0,Y_0,Z_0,K_0)\)\;
+				\For{\(n=0\) \KwTo \(N-1\)}{
+					Sample \(\Delta W_n,\Delta\tilde N_n\); compute control \(u_n\); update states and nets\;
+				}
+				Accumulate loss \(\mathcal L=\sum_{n}|Y_{n+1}-Y_n-f_\lambda\Delta t|^2/N\);\;
+				Update \(\Theta\) by Adam\;
+			}
+		}
+		\Return \(\Theta^\star\)\;
+	\end{algorithm}
+	
+	\vspace{-0.7em}\paragraph{Notes.}
+	Hyper-parameters in Table A-1 (Section B). Bang–off–bang projection threshold \(\theta(\lambda)\) set by S-Alg.\,1.
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  Section  A  (App A)  %%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	\section*{Section A: Approximation Accuracy \& Scalability}
+	\label{sec:A}
+	We summarise the error bounds of the high-dimensional solver that combines
+	Smolyak sparse grids, tensor–train (TT) compression, Monte-Carlo (MC) sampling and an active subspace projection.
+	
+	\textbf{Grid–TT error.}
+	For an analytic value \(V\in C^\omega\), a level-\(\ell\) Smolyak grid (\(p=2\)) gives
+	\[
+	\|V-A_\ell^{(2)}V\|_\infty = O\!\bigl(2^{-2\ell}\ell^{\,d-1}\bigr).
+	\]
+	Choosing
+	\(
+	\ell = \bigl\lceil\log_2(C/\varepsilon_2)^{1/d_{\rm eff}}\bigr\rceil
+	\)
+	meets accuracy \(\varepsilon_2\).
+	A rank-\(r\) TT truncation satisfies
+	\(\|V_h-\mathcal T_rV_h\|_F = O(r^{-s})\);
+	with \(\delta_{\rm TT}=0.1\varepsilon_2\) we need \(r\!\ge\!32\) for moderate smoothness.
+	
+	\textbf{MC sampling.}
+	With variance \(\sigma^2\), Chebyshev gives
+	\(M = O(\sigma^2\varepsilon^{-2})\) samples
+	\((\varepsilon_2=\varepsilon_3=\varepsilon/4)\).
+	The resulting controller obeys
+	\(
+	|J(\widehat u)-J(u^\ast)| \le \dfrac{L_h}{1-\gamma}\,\delta_{\rm TT}=O(\varepsilon_2).
+	\)
+	
+	\textbf{Active subspace.}
+	Let \(W_r\) be a rank-\(r\) projection; then
+	\[
+	\|V(x)-V(W_r^\top x)\|_{L^2(\pi)}
+	\le \Bigl(\!\sum_{k=r+1}^{d}\lambda_k\Bigr)^{1/2}
+	\le \varepsilon_1,
+	\]
+	where \(\{\lambda_k\}\) are inactive eigenvalues under invariant measure \(\pi\).
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  Section  B  (App B)  %%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	\section*{Section B: Adaptive \texorpdfstring{$\lambda$}{lambda}-Homotopy}
+	\label{sec:B}
+	
+	We tune the regulariser via a lightweight homotopy loop.
+	
+	\textbf{Method.}
+	(i) \emph{Quantile init:} \(\lambda\!\leftarrow\!Q_{1-\rho}\), the empirical \((1-\rho)\)-quantile of the switching function.  
+	(ii) \emph{Solve control, measure sparsity \(s\).}  
+	(iii) \emph{Update:} \(\lambda\leftarrow(1-\gamma)\lambda+\gamma Q_{1-\rho}\); back-track once (halve \(Q_{1-\rho}\)) if \(s<\tfrac12s_{\rm tar}\).  
+	Repeat until \(|s-s_{\rm tar}|\le\delta\) or maxIter.
+	
+	\textbf{Convergence.}
+	With \(\beta\)-Lipschitz switching \(\psi_i(t,\lambda)\) and non-increasing sparsity map \(S(\lambda)\),
+	\[
+	|S(\lambda_k)-s_{\rm tar}|\le (1-\gamma)^k|S(\lambda_0)-s_{\rm tar}|,
+	\]
+	so the target is met after
+	\(
+	\lceil \log((S(\lambda_0)-s_{\rm tar})/\delta)/\log(1/(1-\gamma))\rceil
+	\)
+	iterations.
+	
+	\textbf{Cost per iteration.}
+	A TT-Bellman solve costs \(\mathcal O(r^{3}\log N)\).  
+	After three back-tracks the loop falls back to bisection on
+	\([0.1\lambda_{\rm init},10\lambda_{\rm init}]\) to ensure termination.
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  Section  C  (App C)  %%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	\section*{Section C: System-Level Observations and Numerical Details}
+	\label{sec:C}
+	
+	\textbf{System Performance.}
+	Robotic manipulator: tracking error \(<5\%\), control energy \(>40\%\) lower.  
+	Microgrid (4-bus): control activity ↓ 60 \% under jump noise, safety constraints maintained.
+	
+	\textbf{Numerical Modules.}
+	\begin{enumerate}[label=(\roman*),itemsep=0pt,topsep=0pt,leftmargin=2em]
+		\item Proximal Bellman iteration for jump–diffusion control.
+		\item Smolyak sparse grids for high-dimensional approximation.
+		\item Tensor-train compression for value functions.
+		\item GPU-accelerated Bellman kernels (\(\sim10^8\) updates/s on A100).
+	\end{enumerate}
+	
+	\bigskip
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%  Hyperparameter table  %%%%%%%%%%%%%%%%%%
+	%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+	\section*{Table A-1 Deep-Network Hyperparameters}
+	\begin{table}[H]\centering
+		\begin{tabular}{lcc}
+			\hline
+			Parameter & Value & Notes\\\hline
+			Time steps \(N\) & 100 & \(\Delta t=5\times10^{-3}\)\\
+			Hidden width \(D\) & 64 & 3-layer ReLU\\
+			Batch size \(B\) & 256 & S-Alg.\,4\\
+			Learning rate & \(3\times10^{-4}\) & Adam, decay every 500 epochs\\
+			Epochs & 5000 & early-stop optional\\
+			Quantile level \(\alpha\) & 0.95 & S-Alg.\,1\\
+			Sparsity target \(s^\star\) & 0.3 & S-Alg.\,1\\\hline
+		\end{tabular}
+	\end{table}
+	
+	
+\end{document}

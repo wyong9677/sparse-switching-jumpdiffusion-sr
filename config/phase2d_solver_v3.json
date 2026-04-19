@@ -1,0 +1,29 @@
+{
+  "base_config": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/configs/phase2d_solver.json",
+  "analysis_v3": {
+    "bifurcation": {
+      "channel_list": [1, 2],
+      "boundary_mode": "dirichlet",
+      "initial_lambda_grid": [0.82, 0.84, 0.86, 0.88, 0.90, 0.92, 0.94, 0.96, 0.98],
+      "max_depth": 7,
+      "min_interval_width": 0.0025
+    },
+    "atlas": {
+      "boundary_mode": "dirichlet",
+      "lambda_grid": [0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90],
+      "jump_eta_grid": [0.10, 0.16, 0.22, 0.28, 0.34, 0.40, 0.46, 0.52],
+      "beta_diff_grid": [0.05, 0.12, 0.20, 0.28, 0.36, 0.44, 0.52, 0.60]
+    },
+    "ergodic_mc": {
+      "lambda_grid": [0.35, 0.65, 0.85],
+      "n_seeds": 32,
+      "seed0": 100,
+      "boundary_mode": "censor"
+    },
+    "boundary_tau": {
+      "lambda": 0.45,
+      "boundary_modes": ["dirichlet", "censor", "exit_penalty"],
+      "tau_grid": [0.010, 0.015, 0.020, 0.025, 0.030]
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "root": "/Users/riemannguass/Desktop/控制论3",
+  "suite": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416",
+  "canonical_archive": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset",
+  "core_solvers": [
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/code/clean_phase_solver.py",
+      "sha1": "f1ee3783780598c701e2001600ddc14a3cfbedd7"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/code/clean_phase_solver_v2.py",
+      "sha1": "ded72cf16f1b831cc768d9d5edf138d857cc2733"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/code/clean_phase_solver_v3.py",
+      "sha1": "6ec2bb37e181be83682c95c76302937aaf82b2f5"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/code/repro_pack.py",
+      "sha1": "031e6eea5399cde9645eda4c6d56c75b3a0ff5f7"
+    }
+  ],
+  "core_configs": [
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/phase2d_solver.json",
+      "sha1": "469de000360ea15482eba1a755ecd9901d024021"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/phase2d_solver_v2.json",
+      "sha1": "c6fd7ea41e662312ce2448cb2b0100b4e0501ed9"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/phase2d_solver_v3.json",
+      "sha1": "9d16c2949258aa84d40b54ed6b17b86a54e4fb0c"
+    }
+  ],
+  "core_final_data": [
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/mesh_interface_refinement_v2.csv",
+      "sha1": "8446a52be16db6f73dba1bd6ad02d96647f86b94"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/boundary_interface_compare_v2.csv",
+      "sha1": "3de46de6bed32ee6f5ef170c1304ef2e6b84e352"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/horizon_to_ergodic.csv",
+      "sha1": "10326bdc5c6b424ad7cd41d73ce5955479ca60c6"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/adaptive_bifurcation_summary.csv",
+      "sha1": "e21d4e183533f52f9ea2794bf01a45955f87150d"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/adaptive_bifurcation_channel_2.csv",
+      "sha1": "d7b5b6bcb121516ef689191ae5076d8b6e9912ac"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/ergodic_multiseed_summary.csv",
+      "sha1": "81ee0183fed590af00f5441fee244af4ab13baed"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/boundary_tau_robustness.csv",
+      "sha1": "9c10b78ce732253bb9d3bc74d881d9e6646fcdb1"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/data/phase_continuation.csv",
+      "sha1": "44917fecdeda170d0eb99f8639927639e27955f7"
+    }
+  ],
+  "paper_assets": [
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/paper_assets/main.tex",
+      "sha1": "7d6185b41eccb843dc1703fc92bef00b099ec833"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/paper_assets/references.bib",
+      "sha1": "3530ac8a2684061965cf3e482cdf82d3bccde3dc"
+    },
+    {
+      "file": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/final_audit_fixed_20260416/canonical_dataset/paper_assets/supplement.tex",
+      "sha1": "0853c0b9044d3f3da398eb2d2b08e444a94dafd3"
+    }
+  ],
+  "notes": [
+    "v3 is the highest-level enhanced clean-room solver layer.",
+    "v2 contains geometry-refinement, boundary-interface, and horizon-to-ergodic outputs.",
+    "repro_pack.py is a reproducibility-support tool, not a numerical solver."
+  ]
+}

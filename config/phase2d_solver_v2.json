@@ -1,0 +1,15 @@
+{
+  "base_config": "/Users/riemannguass/Desktop/控制论3/topjournal_phase_suite_20260416/configs/phase2d_solver.json",
+  "analysis": {
+    "boundary_band_cells": 4,
+    "tau_grid": [0.010, 0.015, 0.020, 0.025, 0.030],
+    "lambda_local_refine": [0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.90, 0.91, 0.92, 0.93, 0.94, 0.95, 0.96, 0.97, 0.98],
+    "jump_eta_scan": [0.10, 0.16, 0.22, 0.28, 0.34, 0.40, 0.46, 0.52],
+    "beta_diff_scan": [0.05, 0.12, 0.20, 0.28, 0.36, 0.44, 0.52, 0.60],
+    "lambda_for_param_scans": 0.45,
+    "lambda_for_tau_robustness": 0.45,
+    "lambda_for_boundary": 0.45,
+    "lambda_horizon_to_ergodic": [0.35, 0.65, 0.85],
+    "T_steps_grid": [10, 20, 30, 45, 60, 90]
+  }
+}
